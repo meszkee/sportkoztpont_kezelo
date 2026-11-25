@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import React, { useState } from 'react';
 import {
@@ -13,18 +14,24 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import {
   IOSBanner,
   IOSButton,
   IOSGroupedCard,
   IOSSectionHeader,
-  IOSSeparator,
 } from '@/components/ios/IOSPrimitives';
-import { IOSType, Space } from '@/constants/designSystem';
+import {
+  getCardShadow,
+  getHeroScrimStyle,
+  Radius,
+  Space,
+} from '@/constants/designSystem';
+import { SPORT_IMAGES } from '@/constants/sportMedia';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 export default function RegisterScreen() {
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
   const { register } = useAppStore();
 
   const [name, setName] = useState('');
@@ -71,111 +78,158 @@ export default function RegisterScreen() {
                   opacity: pressed ? 0.6 : 1,
                 })}>
                 <View style={styles.backLink}>
-                  <Ionicons name="chevron-back" size={22} color={palette.primary} />
-                  <Text style={[styles.backText, { color: palette.primary }]}>Bejelentkezés</Text>
+                  <Ionicons name="chevron-back" size={22} color={palette.primaryText} />
+                  <Text style={[styles.backText, { color: palette.primaryText }]}>
+                    Bejelentkezés
+                  </Text>
                 </View>
               </Pressable>
             </Link>
 
-            <View style={styles.sectionBlock}>
-              <View style={styles.titleBlock}>
-                <Text style={[IOSType.largeTitle, { color: palette.text }]}>
-                  Játékos regisztráció
-                </Text>
-                <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
-                  Egy e-mail-címmel és telefonszámmal csak egy fiók hozható létre. Új fiókkal 100
-                  megbízhatósági ponttal indulsz.
+            <FadeSlideIn duration={360}>
+              <View style={[styles.heroCard, { borderColor: palette.heroBorder }, getCardShadow(isDark)]}>
+                <Image
+                  source={SPORT_IMAGES.kosarlabda}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                />
+                <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
+
+                <View style={[styles.startChip, { backgroundColor: palette.accent }]}>
+                  <Ionicons name="shield-checkmark" size={14} color={palette.accentText} />
+                  <Text style={[styles.startChipText, { color: palette.accentText }]}>
+                    100 induló megbízhatósági pont
+                  </Text>
+                </View>
+                <Text style={styles.heroTitle}>Játékos regisztráció</Text>
+                <Text style={styles.heroSub}>
+                  Egy e-mail-címmel és telefonszámmal csak egy fiók hozható létre.
                 </Text>
               </View>
+            </FadeSlideIn>
 
-              <View>
-                <IOSSectionHeader title="Személyes adatok" />
-                <IOSGroupedCard>
-                  <View style={styles.inputRow}>
-                    <Text style={[styles.rowLabel, { color: palette.text }]}>Név *</Text>
-                    <TextInput
-                      value={name}
-                      onChangeText={setName}
-                      autoComplete="name"
-                      placeholder="pl. Kiss Péter"
-                      placeholderTextColor={palette.textMuted}
-                      accessibilityLabel="Teljes név"
-                      style={[styles.rowInput, { color: palette.text }]}
-                    />
-                  </View>
+            <FadeSlideIn delay={90} duration={360}>
+              <View style={styles.sectionBlock}>
+                <View>
+                  <IOSSectionHeader title="Személyes adatok" />
+                  <IOSGroupedCard elevated style={styles.formCard}>
+                    <View style={styles.fieldGroup}>
+                      <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                        Teljes név *
+                      </Text>
+                      <View
+                        style={[
+                          styles.fieldBox,
+                          { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                        ]}>
+                        <Ionicons name="person-outline" size={18} color={palette.primaryText} />
+                        <TextInput
+                          value={name}
+                          onChangeText={setName}
+                          autoComplete="name"
+                          placeholder="pl. Kiss Péter"
+                          placeholderTextColor={palette.textMuted}
+                          accessibilityLabel="Teljes név"
+                          style={[styles.fieldInput, { color: palette.text }]}
+                        />
+                      </View>
+                    </View>
 
-                  <IOSSeparator inset={Space.lg} />
+                    <View style={styles.fieldGroup}>
+                      <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                        E-mail-cím *
+                      </Text>
+                      <View
+                        style={[
+                          styles.fieldBox,
+                          { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                        ]}>
+                        <Ionicons name="mail-outline" size={18} color={palette.primaryText} />
+                        <TextInput
+                          value={email}
+                          onChangeText={setEmail}
+                          autoCapitalize="none"
+                          autoComplete="email"
+                          keyboardType="email-address"
+                          placeholder="peter@pelda.hu"
+                          placeholderTextColor={palette.textMuted}
+                          accessibilityLabel="E-mail-cím"
+                          style={[styles.fieldInput, { color: palette.text }]}
+                        />
+                      </View>
+                    </View>
 
-                  <View style={styles.inputRow}>
-                    <Text style={[styles.rowLabel, { color: palette.text }]}>E-mail *</Text>
-                    <TextInput
-                      value={email}
-                      onChangeText={setEmail}
-                      autoCapitalize="none"
-                      autoComplete="email"
-                      keyboardType="email-address"
-                      placeholder="peter@pelda.hu"
-                      placeholderTextColor={palette.textMuted}
-                      accessibilityLabel="E-mail-cím"
-                      style={[styles.rowInput, { color: palette.text }]}
-                    />
-                  </View>
+                    <View style={styles.fieldGroup}>
+                      <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                        Telefonszám *
+                      </Text>
+                      <View
+                        style={[
+                          styles.fieldBox,
+                          { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                        ]}>
+                        <Ionicons name="call-outline" size={18} color={palette.primaryText} />
+                        <TextInput
+                          value={phone}
+                          onChangeText={setPhone}
+                          autoComplete="tel"
+                          keyboardType="phone-pad"
+                          placeholder="+36 30 123 4567"
+                          placeholderTextColor={palette.textMuted}
+                          accessibilityLabel="Telefonszám"
+                          style={[styles.fieldInput, { color: palette.text }]}
+                        />
+                      </View>
+                    </View>
 
-                  <IOSSeparator inset={Space.lg} />
+                    <View style={styles.fieldGroup}>
+                      <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                        Jelszó *
+                      </Text>
+                      <View
+                        style={[
+                          styles.fieldBox,
+                          { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                        ]}>
+                        <Ionicons name="lock-closed-outline" size={18} color={palette.primaryText} />
+                        <TextInput
+                          value={password}
+                          onChangeText={setPassword}
+                          secureTextEntry={!showPassword}
+                          placeholder="Min. 6 karakter"
+                          placeholderTextColor={palette.textMuted}
+                          accessibilityLabel="Jelszó"
+                          style={[styles.fieldInput, { color: palette.text }]}
+                        />
+                        <Pressable
+                          onPress={() => setShowPassword((v) => !v)}
+                          accessibilityRole="button"
+                          accessibilityLabel={showPassword ? 'Jelszó elrejtése' : 'Jelszó mutatása'}
+                          hitSlop={6}
+                          style={styles.eyeBtn}>
+                          <Ionicons
+                            name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                            size={20}
+                            color={palette.textMuted}
+                          />
+                        </Pressable>
+                      </View>
+                    </View>
+                  </IOSGroupedCard>
+                </View>
 
-                  <View style={styles.inputRow}>
-                    <Text style={[styles.rowLabel, { color: palette.text }]}>Telefon *</Text>
-                    <TextInput
-                      value={phone}
-                      onChangeText={setPhone}
-                      autoComplete="tel"
-                      keyboardType="phone-pad"
-                      placeholder="+36 30 123 4567"
-                      placeholderTextColor={palette.textMuted}
-                      accessibilityLabel="Telefonszám"
-                      style={[styles.rowInput, { color: palette.text }]}
-                    />
-                  </View>
+                {error ? <IOSBanner tone="danger" text={error} /> : null}
+                {infoMsg ? <IOSBanner tone="info" text={infoMsg} /> : null}
 
-                  <IOSSeparator inset={Space.lg} />
-
-                  <View style={styles.inputRow}>
-                    <Text style={[styles.rowLabel, { color: palette.text }]}>Jelszó *</Text>
-                    <TextInput
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry={!showPassword}
-                      placeholder="Min. 6 karakter"
-                      placeholderTextColor={palette.textMuted}
-                      accessibilityLabel="Jelszó"
-                      style={[styles.rowInput, { color: palette.text }]}
-                    />
-                    <Pressable
-                      onPress={() => setShowPassword((v) => !v)}
-                      accessibilityRole="button"
-                      accessibilityLabel={showPassword ? 'Jelszó elrejtése' : 'Jelszó mutatása'}
-                      hitSlop={6}
-                      style={styles.eyeBtn}>
-                      <Ionicons
-                        name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                        size={20}
-                        color={palette.textMuted}
-                      />
-                    </Pressable>
-                  </View>
-                </IOSGroupedCard>
+                <IOSButton
+                  label={submitting ? 'Regisztráció...' : 'Fiók létrehozása'}
+                  icon="person-add-outline"
+                  loading={submitting}
+                  fullWidth
+                  onPress={handleRegister}
+                />
               </View>
-
-              {error ? <IOSBanner tone="danger" text={error} /> : null}
-              {infoMsg ? <IOSBanner tone="info" text={infoMsg} /> : null}
-
-              <IOSButton
-                label={submitting ? 'Regisztráció...' : 'Fiók létrehozása'}
-                loading={submitting}
-                fullWidth
-                onPress={handleRegister}
-              />
-            </View>
+            </FadeSlideIn>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -191,14 +245,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scroll: {
-    paddingHorizontal: Space.lg,
+    paddingHorizontal: Space.md,
     paddingTop: Space.sm,
     paddingBottom: Space.xxl,
     alignItems: 'center',
   },
   container: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 460,
     gap: Space.md,
   },
   backLink: {
@@ -211,36 +265,74 @@ const styles = StyleSheet.create({
   },
   backText: {
     fontSize: 17,
-    fontWeight: '500',
+    fontWeight: '600',
+  },
+  heroCard: {
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    overflow: 'hidden',
+    padding: Space.lg,
+    gap: 6,
+  },
+  startChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    alignSelf: 'flex-start',
+    marginBottom: 4,
+  },
+  startChipText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 23,
+    fontWeight: '800',
+    letterSpacing: -0.45,
+  },
+  heroSub: {
+    color: 'rgba(255, 255, 255, 0.82)',
+    fontSize: 13,
+    lineHeight: 18,
   },
   sectionBlock: {
     gap: Space.lg,
   },
-  titleBlock: {
-    gap: 6,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 50,
-    paddingHorizontal: Space.lg,
+  formCard: {
+    padding: Space.md,
     gap: Space.md,
   },
-  rowLabel: {
-    width: 78,
-    fontSize: 15,
-    fontWeight: '500',
+  fieldGroup: {
+    gap: 5,
   },
-  rowInput: {
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    paddingHorizontal: 2,
+  },
+  fieldBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    minHeight: 46,
+    gap: 10,
+  },
+  fieldInput: {
     flex: 1,
     fontSize: 16,
-    minHeight: 46,
+    minHeight: 42,
   },
   eyeBtn: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: -10,
+    marginRight: -6,
   },
 });

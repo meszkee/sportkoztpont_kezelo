@@ -5,8 +5,26 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppHeader } from '@/components/AppHeader';
-import { getWebBlurStyle } from '@/constants/designSystem';
+import { getWebBlurStyle, Radius } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
+
+function TabPillIcon({
+  name,
+  color,
+  focused,
+  activeBg,
+}: {
+  name: keyof typeof Ionicons.glyphMap;
+  color: string;
+  focused: boolean;
+  activeBg: string;
+}) {
+  return (
+    <View style={[styles.iconPill, focused && { backgroundColor: activeBg }]}>
+      <Ionicons name={name} size={20} color={color} />
+    </View>
+  );
+}
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -21,18 +39,18 @@ export default function TabsLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: palette.primary,
+          tabBarActiveTintColor: palette.primaryText,
           tabBarInactiveTintColor: palette.textMuted,
           tabBarStyle: [
             {
               backgroundColor: palette.chromeBg,
               borderTopColor: palette.separator,
               borderTopWidth: StyleSheet.hairlineWidth,
-              height: 58 + bottomPad,
-              paddingTop: 8,
+              height: 62 + bottomPad,
+              paddingTop: 6,
               paddingBottom: bottomPad,
             },
-            getWebBlurStyle(),
+            getWebBlurStyle(24),
           ],
           tabBarItemStyle: {
             paddingVertical: 0,
@@ -45,7 +63,7 @@ export default function TabsLayout() {
           tabBarLabelStyle: {
             fontSize: 11,
             lineHeight: 15,
-            fontWeight: '600',
+            fontWeight: '700',
             letterSpacing: -0.1,
             marginBottom: 0,
             paddingBottom: 0,
@@ -56,10 +74,11 @@ export default function TabsLayout() {
           options={{
             title: 'Időpontok',
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons
+              <TabPillIcon
                 name={focused ? 'calendar' : 'calendar-outline'}
-                size={22}
                 color={String(color)}
+                focused={focused}
+                activeBg={palette.primarySoft}
               />
             ),
           }}
@@ -69,10 +88,11 @@ export default function TabsLayout() {
           options={{
             title: currentUser?.role === 'receptionist' ? 'Napi nézet' : 'Foglalásaim',
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons
+              <TabPillIcon
                 name={focused ? 'ticket' : 'ticket-outline'}
-                size={22}
                 color={String(color)}
+                focused={focused}
+                activeBg={palette.primarySoft}
               />
             ),
           }}
@@ -83,10 +103,11 @@ export default function TabsLayout() {
             title: 'Pályák',
             href: isManager ? '/(tabs)/admin' : null,
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons
+              <TabPillIcon
                 name={focused ? 'options' : 'options-outline'}
-                size={22}
                 color={String(color)}
+                focused={focused}
+                activeBg={palette.primarySoft}
               />
             ),
           }}
@@ -96,10 +117,11 @@ export default function TabsLayout() {
           options={{
             title: 'Profil',
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons
+              <TabPillIcon
                 name={focused ? 'person-circle' : 'person-circle-outline'}
-                size={22}
                 color={String(color)}
+                focused={focused}
+                activeBg={palette.primarySoft}
               />
             ),
           }}
@@ -112,5 +134,12 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  iconPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

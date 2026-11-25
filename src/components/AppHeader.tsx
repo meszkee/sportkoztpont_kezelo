@@ -1,15 +1,38 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
 import { IOSGroupedCard, IOSSeparator, IOSSheetHeader } from '@/components/ios/IOSPrimitives';
-import { getWebBlurStyle, IOSType, Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
+import {
+  getGlassStyle,
+  getWebBlurStyle,
+  IOSType,
+  Radius,
+  ROLE_LABELS,
+  Space,
+} from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export function AppHeader() {
   const insets = useSafeAreaInsets();
-  const { palette } = useAppPalette();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 430;
+  const { palette, isDark } = useAppPalette();
   const {
     state,
     currentUser,
@@ -17,11 +40,40 @@ export function AppHeader() {
     unreadNotificationsCount,
     markNotificationRead,
     markAllNotificationsRead,
+    setThemePreference,
   } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
 
+  const sheetAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (notifOpen) {
+      sheetAnim.setValue(0);
+      Animated.spring(sheetAnim, {
+        toValue: 1,
+        useNativeDriver: USE_NATIVE_DRIVER,
+        speed: 20,
+        bounciness: 5,
+      }).start();
+    }
+  }, [notifOpen, sheetAnim]);
+
+  const closeNotifications = () => {
+    Animated.timing(sheetAnim, {
+      toValue: 0,
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start(() => setNotifOpen(false));
+  };
+
   const topPad = Platform.OS === 'web' ? 10 : Math.max(insets.top, Space.sm);
   const isRestricted = currentUser?.role === 'player' && currentUser.reliabilityPoints < 50;
+
+  const sheetTranslateY = sheetAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [48, 0],
+  });
 
   return (
     <>
@@ -30,40 +82,71 @@ export function AppHeader() {
           styles.header,
           {
             paddingTop: topPad,
+            paddingHorizontal: isCompact ? 12 : Space.lg,
             backgroundColor: palette.chromeBg,
             borderBottomColor: palette.separator,
           },
-          getWebBlurStyle(),
+          getWebBlurStyle(24),
         ]}>
         <View style={styles.inner}>
           <View style={styles.brandRow}>
-            <View style={[styles.logoMark, { backgroundColor: palette.primary }]}>
-              <Ionicons name="tennisball" size={16} color={palette.onPrimary} />
+            <View
+              style={[
+                styles.logoMark,
+                isCompact && styles.logoMarkCompact,
+                { backgroundColor: palette.heroBg, borderColor: palette.heroBorder },
+              ]}>
+              <Ionicons name="tennisball" size={isCompact ? 15 : 17} color={palette.accent} />
             </View>
             <View style={styles.brandTextWrap}>
               <Text style={[styles.brandName, { color: palette.text }]} numberOfLines={1}>
                 PályaPont
               </Text>
-              <Text style={[styles.centerName, { color: palette.textMuted }]} numberOfLines={1}>
-                {state.center.name}
-              </Text>
+              <View style={styles.venueRow}>
+                <Ionicons name="location-outline" size={11} color={palette.primaryText} />
+                <Text style={[styles.centerName, { color: palette.textMuted }]} numberOfLines={1}>
+                  {state.center.name}
+                </Text>
+              </View>
             </View>
           </View>
 
-          {currentUser ? (
-            <View style={styles.rightActions}>
-              <View style={[styles.rolePill, { backgroundColor: palette.surfaceSubtle }]}>
-                <Text style={[styles.roleText, { color: palette.textSecondary }]}>
-                  {ROLE_LABELS[currentUser.role]}
-                </Text>
-                {currentUser.role === 'player' ? (
+          <View style={[styles.rightActions, { gap: isCompact ? 6 : 8 }]}>
+            <AnimatedPressable
+              onPress={() => setThemePreference(isDark ? 'light' : 'dark')}
+              accessibilityRole="button"
+              accessibilityLabel={isDark ? 'Váltás világos módra' : 'Váltás sötét módra'}
+              style={[
+                styles.iconPillBtn,
+                isCompact && styles.iconPillBtnCompact,
+                {
+                  backgroundColor: palette.glassBgSubtle,
+                  borderColor: palette.glassStroke,
+                },
+              ]}>
+              <Ionicons
+                name={isDark ? 'sunny-outline' : 'moon-outline'}
+                size={isCompact ? 16 : 18}
+                color={palette.text}
+              />
+            </AnimatedPressable>
+
+            {currentUser ? (
+              <>
+                {isCompact && currentUser.role === 'player' ? (
                   <View
                     style={[
-                      styles.pointBadge,
+                      styles.compactPointPill,
                       {
                         backgroundColor: isRestricted ? palette.warningSoft : palette.primarySoft,
+                        borderColor: isRestricted ? palette.closedBorder : palette.freeBorder,
                       },
                     ]}>
+                    <Ionicons
+                      name={isRestricted ? 'shield-half' : 'shield-checkmark'}
+                      size={12}
+                      color={isRestricted ? palette.closedText : palette.primaryText}
+                    />
                     <Text
                       style={[
                         styles.pointBadgeText,
@@ -73,51 +156,101 @@ export function AppHeader() {
                       {currentUser.reliabilityPoints} pt
                     </Text>
                   </View>
-                ) : null}
-              </View>
-
-              <Pressable
-                onPress={() => setNotifOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel={`Értesítések megnyitása, ${unreadNotificationsCount} olvasatlan`}
-                style={({ pressed }) => [
-                  styles.bellBtn,
-                  {
-                    backgroundColor: palette.surfaceSubtle,
-                    opacity: pressed ? 0.72 : 1,
-                  },
-                ]}>
-                <Ionicons
-                  name={unreadNotificationsCount > 0 ? 'notifications' : 'notifications-outline'}
-                  size={19}
-                  color={unreadNotificationsCount > 0 ? palette.primary : palette.text}
-                />
-                {unreadNotificationsCount > 0 ? (
-                  <View style={[styles.unreadDot, { backgroundColor: palette.danger }]}>
-                    <Text style={[styles.unreadText, IOSType.tabular]}>
-                      {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                ) : (
+                  <View
+                    style={[
+                      styles.rolePill,
+                      {
+                        backgroundColor: palette.glassBgSubtle,
+                        borderColor: palette.glassStroke,
+                      },
+                    ]}>
+                    <Text style={[styles.roleText, { color: palette.textSecondary }]}>
+                      {ROLE_LABELS[currentUser.role]}
                     </Text>
+                    {currentUser.role === 'player' ? (
+                      <View
+                        style={[
+                          styles.pointBadge,
+                          {
+                            backgroundColor: isRestricted
+                              ? palette.warningSoft
+                              : palette.primarySoft,
+                          },
+                        ]}>
+                        <Ionicons
+                          name={isRestricted ? 'shield-half' : 'shield-checkmark'}
+                          size={11}
+                          color={isRestricted ? palette.closedText : palette.primaryText}
+                        />
+                        <Text
+                          style={[
+                            styles.pointBadgeText,
+                            IOSType.tabular,
+                            { color: isRestricted ? palette.closedText : palette.primaryText },
+                          ]}>
+                          {currentUser.reliabilityPoints} pt
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
-                ) : null}
-              </Pressable>
-            </View>
-          ) : null}
+                )}
+
+                <AnimatedPressable
+                  onPress={() => setNotifOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Értesítések megnyitása, ${unreadNotificationsCount} olvasatlan`}
+                  style={[
+                    styles.iconPillBtn,
+                    isCompact && styles.iconPillBtnCompact,
+                    {
+                      backgroundColor: palette.glassBgSubtle,
+                      borderColor: palette.glassStroke,
+                    },
+                  ]}>
+                  <Ionicons
+                    name={unreadNotificationsCount > 0 ? 'notifications' : 'notifications-outline'}
+                    size={isCompact ? 17 : 19}
+                    color={unreadNotificationsCount > 0 ? palette.primary : palette.text}
+                  />
+                  {unreadNotificationsCount > 0 ? (
+                    <View style={[styles.unreadDot, { backgroundColor: palette.danger }]}>
+                      <Text style={[styles.unreadText, IOSType.tabular]}>
+                        {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </AnimatedPressable>
+              </>
+            ) : null}
+          </View>
         </View>
       </View>
 
       <Modal
         visible={notifOpen}
-        animationType="slide"
+        animationType="fade"
         transparent
-        onRequestClose={() => setNotifOpen(false)}>
-        <View style={[styles.modalOverlay, { backgroundColor: palette.scrim }]}>
-          <View style={[styles.modalSheet, { backgroundColor: palette.canvas }]}>
-            <View style={{ backgroundColor: palette.surface }}>
+        onRequestClose={closeNotifications}>
+        <View style={[styles.modalOverlay, { backgroundColor: palette.scrim }, getWebBlurStyle(10)]}>
+          <Animated.View
+            style={[
+              styles.modalSheet,
+              getGlassStyle(isDark, 'strong'),
+              {
+                opacity: sheetAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.3, 1],
+                }),
+                transform: [{ translateY: sheetTranslateY }],
+              },
+            ]}>
+            <View style={{ backgroundColor: palette.glassBgStrong }}>
               <IOSSheetHeader
                 title="Értesítések"
                 subtitle="Alkalmazáson belüli közlemények"
                 leftLabel="Bezárás"
-                onClose={() => setNotifOpen(false)}
+                onClose={closeNotifications}
                 rightAction={
                   unreadNotificationsCount > 0 ? (
                     <Pressable
@@ -125,7 +258,7 @@ export function AppHeader() {
                       hitSlop={8}
                       accessibilityRole="button"
                       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                      <Text style={[styles.markAllText, { color: palette.primary }]}>
+                      <Text style={[styles.markAllText, { color: palette.primaryText }]}>
                         Mind olvasott
                       </Text>
                     </Pressable>
@@ -137,11 +270,11 @@ export function AppHeader() {
             <ScrollView contentContainerStyle={styles.notifList}>
               {userNotifications.length === 0 ? (
                 <IOSGroupedCard style={styles.emptyCard}>
-                  <View style={[styles.emptyIconCircle, { backgroundColor: palette.surfaceSubtle }]}>
+                  <View style={[styles.emptyIconCircle, { backgroundColor: palette.primarySoft }]}>
                     <Ionicons
                       name="notifications-off-outline"
                       size={28}
-                      color={palette.textMuted}
+                      color={palette.primaryText}
                     />
                   </View>
                   <Text style={[IOSType.headline, { color: palette.text }]}>
@@ -181,6 +314,7 @@ export function AppHeader() {
                           accessibilityRole="button"
                           style={({ pressed }) => [
                             styles.notifRow,
+                            !notif.read && { backgroundColor: palette.primarySoft },
                             { opacity: pressed ? 0.72 : 1 },
                           ]}>
                           <View style={[styles.notifIconCircle, { backgroundColor: iconBg }]}>
@@ -221,7 +355,7 @@ export function AppHeader() {
                 </IOSGroupedCard>
               )}
             </ScrollView>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </>
@@ -232,7 +366,6 @@ const styles = StyleSheet.create({
   header: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingBottom: 10,
-    paddingHorizontal: Space.lg,
   },
   inner: {
     maxWidth: 1000,
@@ -246,32 +379,46 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    flexShrink: 1,
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
   },
   logoMark: {
-    width: 30,
-    height: 30,
-    borderRadius: Radius.xs,
+    width: 34,
+    height: 34,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  logoMarkCompact: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+  },
   brandTextWrap: {
-    flexShrink: 1,
+    flex: 1,
+    minWidth: 0,
   },
   brandName: {
     fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+    fontWeight: '800',
+    letterSpacing: -0.35,
+  },
+  venueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   centerName: {
-    fontSize: 12,
-    fontWeight: '400',
+    fontSize: 11,
+    fontWeight: '500',
+    flexShrink: 1,
   },
   rightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.sm,
+    flexShrink: 0,
   },
   rolePill: {
     flexDirection: 'row',
@@ -280,12 +427,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  compactPointPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    borderWidth: 1,
   },
   roleText: {
     fontSize: 12,
     fontWeight: '600',
   },
   pointBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: Radius.full,
@@ -294,23 +454,29 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-  bellBtn: {
+  iconPillBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconPillBtnCompact: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
   unreadDot: {
     position: 'absolute',
-    top: 2,
-    right: 2,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 9,
+    top: -2,
+    right: -2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 3,
   },
   unreadText: {
     color: '#FFFFFF',
@@ -332,7 +498,7 @@ const styles = StyleSheet.create({
   },
   markAllText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   notifList: {
     padding: Space.lg,
@@ -366,9 +532,9 @@ const styles = StyleSheet.create({
     gap: Space.md,
   },
   notifIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,

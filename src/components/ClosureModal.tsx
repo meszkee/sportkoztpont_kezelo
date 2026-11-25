@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
   IOSBanner,
@@ -9,10 +9,12 @@ import {
   IOSSeparator,
   IOSSheetHeader,
 } from '@/components/ios/IOSPrimitives';
-import { IOSType, Radius, Space } from '@/constants/designSystem';
+import { getGlassStyle, getWebBlurStyle, IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Court } from '@/types/domain';
 import { toDateKey } from '@/utils/bookingRules';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 interface ClosureModalProps {
   visible: boolean;
@@ -22,7 +24,7 @@ interface ClosureModalProps {
 }
 
 export function ClosureModal({ visible, court, onClose, onClosed }: ClosureModalProps) {
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
   const { getAffectedBookingsForClosure, createClosure } = useAppStore();
 
   const todayKey = toDateKey(new Date());
@@ -32,13 +34,24 @@ export function ClosureModal({ visible, court, onClose, onClosed }: ClosureModal
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const entrance = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
     setStartDate(todayKey);
     setEndDate(todayKey);
     setReason('Karbantartás / felújítás');
     setError(null);
     setSubmitting(false);
-  }, [court, visible, todayKey]);
+    if (visible) {
+      entrance.setValue(0);
+      Animated.spring(entrance, {
+        toValue: 1,
+        useNativeDriver: USE_NATIVE_DRIVER,
+        speed: 18,
+        bounciness: 5,
+      }).start();
+    }
+  }, [court, visible, todayKey, entrance]);
 
   if (!court) return null;
 
@@ -69,10 +82,22 @@ export function ClosureModal({ visible, court, onClose, onClosed }: ClosureModal
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={[styles.overlay, { backgroundColor: palette.scrim }]}>
-        <View style={[styles.sheet, { backgroundColor: palette.canvas }]}>
-          <View style={{ backgroundColor: palette.surface }}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <View style={[styles.overlay, { backgroundColor: palette.scrim }, getWebBlurStyle(10)]}>
+        <Animated.View
+          style={[
+            styles.sheet,
+            getGlassStyle(isDark, 'strong'),
+            {
+              opacity: entrance.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }),
+              transform: [
+                {
+                  translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [50, 0] }),
+                },
+              ],
+            },
+          ]}>
+          <View style={{ backgroundColor: palette.glassBgStrong }}>
             <IOSSheetHeader title="Pálya lezárása" subtitle={court.name} onClose={onClose} />
           </View>
 
@@ -143,7 +168,7 @@ export function ClosureModal({ visible, court, onClose, onClosed }: ClosureModal
               onPress={handleSubmit}
             />
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -178,7 +203,7 @@ const styles = StyleSheet.create({
   formLabel: {
     width: 72,
     fontSize: 15,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   formInput: {
     flex: 1,

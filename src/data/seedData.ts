@@ -1,6 +1,50 @@
-import { PalyapontPersistedState } from '@/types/domain';
+import { PalyapontPersistedState, UserRole } from '@/types/domain';
 import { toDateKey } from '@/utils/bookingRules';
 import { hashPassword } from '@/utils/crypto';
+
+export interface DemoAccountPreset {
+  id: string;
+  name: string;
+  role: UserRole;
+  email: string;
+  password: string;
+  points: number;
+}
+
+export const DEMO_ACCOUNTS: DemoAccountPreset[] = [
+  {
+    id: 'user-manager',
+    name: 'Dr. Nagy Eszter',
+    role: 'manager',
+    email: 'vezeto@palyapont.hu',
+    password: 'admin123',
+    points: 100,
+  },
+  {
+    id: 'user-player-1',
+    name: 'Kovács Bence',
+    role: 'player',
+    email: 'bence@palyapont.hu',
+    password: 'jatek123',
+    points: 100,
+  },
+  {
+    id: 'user-player-low',
+    name: 'Szabó Márk',
+    role: 'player',
+    email: 'mark@palyapont.hu',
+    password: 'jatek123',
+    points: 45,
+  },
+  {
+    id: 'user-receptionist',
+    name: 'Tóth Anna',
+    role: 'receptionist',
+    email: 'recepcio@palyapont.hu',
+    password: 'recep123',
+    points: 100,
+  },
+];
 
 export function createInitialSeedState(baseDate = new Date()): PalyapontPersistedState {
   const dayOffset = (days: number) => {
@@ -141,7 +185,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         id: 'court-nagyterem',
         name: 'Nagyterem (Egész csarnok)',
         sport: 'kezilabda',
-        hourlyRate: 6000,
+        hourlyRate: 5000,
         openHour: 7,
         closeHour: 22,
         recommendedCapacity: 14,
@@ -152,7 +196,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         id: 'court-kosar-a',
         name: 'Nagyterem – Kosár A',
         sport: 'kosarlabda',
-        hourlyRate: 3500,
+        hourlyRate: 3000,
         openHour: 7,
         closeHour: 22,
         recommendedCapacity: 10,
@@ -163,7 +207,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         id: 'court-kosar-b',
         name: 'Nagyterem – Kosár B',
         sport: 'kosarlabda',
-        hourlyRate: 3500,
+        hourlyRate: 3000,
         openHour: 7,
         closeHour: 22,
         recommendedCapacity: 10,
@@ -174,7 +218,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         id: 'court-foci-1',
         name: 'Műfüves Foci Pálya 1',
         sport: 'foci',
-        hourlyRate: 4500,
+        hourlyRate: 3500,
         openHour: 8,
         closeHour: 22,
         recommendedCapacity: 12,
@@ -185,7 +229,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         id: 'court-medence',
         name: 'Vízilabda Medence',
         sport: 'vizilabda',
-        hourlyRate: 7500,
+        hourlyRate: 6000,
         openHour: 6,
         closeHour: 21,
         recommendedCapacity: 14,
@@ -212,7 +256,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         date: tomorrow,
         hour: 18,
         participantsCount: 10,
-        totalPrice: 3500,
+        totalPrice: 3000,
         status: 'active',
         createdAt: nowIso,
       },
@@ -224,7 +268,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         date: dayAfter,
         hour: 19,
         participantsCount: 12,
-        totalPrice: 4500,
+        totalPrice: 3500,
         status: 'active',
         createdAt: nowIso,
       },
@@ -236,7 +280,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         date: tomorrow,
         hour: 20,
         participantsCount: 14,
-        totalPrice: 6000,
+        totalPrice: 5000,
         status: 'active',
         createdAt: nowIso,
       },
@@ -248,7 +292,7 @@ export function createInitialSeedState(baseDate = new Date()): PalyapontPersiste
         date: today,
         hour: 17,
         participantsCount: 10,
-        totalPrice: 4500,
+        totalPrice: 3500,
         status: 'active',
         createdAt: nowIso,
       },
