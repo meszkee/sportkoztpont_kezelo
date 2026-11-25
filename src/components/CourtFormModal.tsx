@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
   Modal,
@@ -11,7 +10,15 @@ import {
   View,
 } from 'react-native';
 
-import { Radius, Space, SPORT_META } from '@/constants/designSystem';
+import {
+  IOSBanner,
+  IOSButton,
+  IOSGroupedCard,
+  IOSSectionHeader,
+  IOSSeparator,
+  IOSSheetHeader,
+} from '@/components/ios/IOSPrimitives';
+import { IOSType, Radius, Space, SPORT_META } from '@/constants/designSystem';
 import { CourtInput, useAppPalette } from '@/context/AppStoreContext';
 import { Court, SportType } from '@/types/domain';
 
@@ -97,181 +104,49 @@ export function CourtFormModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={[styles.sheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <View style={[styles.header, { borderBottomColor: palette.border }]}>
-            <Text style={[styles.title, { color: palette.text }]}>
-              {editingCourt ? 'Pálya szerkesztése' : 'Új pálya felvétele'}
-            </Text>
-            <Pressable onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={palette.text} />
-            </Pressable>
+      <View style={[styles.overlay, { backgroundColor: palette.scrim }]}>
+        <View style={[styles.sheet, { backgroundColor: palette.canvas }]}>
+          <View style={{ backgroundColor: palette.surface }}>
+            <IOSSheetHeader
+              title={editingCourt ? 'Pálya szerkesztése' : 'Új pálya felvétele'}
+              onClose={onClose}
+            />
           </View>
 
-          <ScrollView contentContainerStyle={styles.formBody}>
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: palette.textSecondary }]}>Pálya neve *</Text>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="pl. Nagyterem – Kosár C"
-                placeholderTextColor={palette.textMuted}
-                style={[
-                  styles.input,
-                  { color: palette.text, backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                ]}
-              />
-            </View>
-
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: palette.textSecondary }]}>Sportág *</Text>
-              <View style={styles.chipGrid}>
-                {SPORTS.map((s) => {
-                  const active = sport === s;
-                  return (
-                    <Pressable
-                      key={s}
-                      onPress={() => setSport(s)}
-                      style={[
-                        styles.chip,
-                        {
-                          backgroundColor: active ? palette.primary : palette.surfaceSubtle,
-                          borderColor: active ? palette.primary : palette.border,
-                        },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.chipText,
-                          { color: active ? palette.onPrimary : palette.textSecondary },
-                        ]}>
-                        {SPORT_META[s].label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.row2}>
-              <View style={[styles.field, styles.half]}>
-                <Text style={[styles.label, { color: palette.textSecondary }]}>Óradíj (RSD / din) *</Text>
-                <TextInput
-                  value={hourlyRate}
-                  onChangeText={setHourlyRate}
-                  keyboardType="numeric"
-                  style={[
-                    styles.input,
-                    { color: palette.text, backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                  ]}
-                />
-              </View>
-              <View style={[styles.field, styles.half]}>
-                <Text style={[styles.label, { color: palette.textSecondary }]}>Ajánlott fő *</Text>
-                <TextInput
-                  value={capacity}
-                  onChangeText={setCapacity}
-                  keyboardType="numeric"
-                  style={[
-                    styles.input,
-                    { color: palette.text, backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                  ]}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row2}>
-              <View style={[styles.field, styles.half]}>
-                <Text style={[styles.label, { color: palette.textSecondary }]}>Nyitás (óra)</Text>
-                <TextInput
-                  value={openHour}
-                  onChangeText={setOpenHour}
-                  keyboardType="numeric"
-                  style={[
-                    styles.input,
-                    { color: palette.text, backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                  ]}
-                />
-              </View>
-              <View style={[styles.field, styles.half]}>
-                <Text style={[styles.label, { color: palette.textSecondary }]}>Zárás (óra)</Text>
-                <TextInput
-                  value={closeHour}
-                  onChangeText={setCloseHour}
-                  keyboardType="numeric"
-                  style={[
-                    styles.input,
-                    { color: palette.text, backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                  ]}
-                />
-              </View>
-            </View>
-
-            {/* US-12 Divisible Hall Configuration */}
-            <View
-              style={[
-                styles.divisibleBox,
-                { backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-              ]}>
-              <Text style={[styles.sectionTitle, { color: palette.text }]}>
-                Osztható terem beállítás (US-12)
-              </Text>
-
-              <View style={styles.switchRow}>
-                <View style={styles.switchLabelWrap}>
-                  <Text style={[styles.switchTitle, { color: palette.text }]}>
-                    Ez egy osztható főterem
-                  </Text>
-                  <Text style={[styles.switchDesc, { color: palette.textMuted }]}>
-                    Részpályák kapcsolhatók hozzá (pl. Nagyterem → Kosár A, B)
-                  </Text>
+          <ScrollView contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
+            {/* Basic info */}
+            <View>
+              <IOSSectionHeader title="Alapadatok" />
+              <IOSGroupedCard>
+                <View style={styles.formRow}>
+                  <Text style={[styles.formLabel, { color: palette.text }]}>Név *</Text>
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="pl. Nagyterem – Kosár C"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.formInput, { color: palette.text }]}
+                  />
                 </View>
-                <Switch
-                  value={isDivisibleParent && !parentCourtId}
-                  onValueChange={(val) => {
-                    setIsDivisibleParent(val);
-                    if (val) setParentCourtId(null);
-                  }}
-                  trackColor={{ true: palette.primary }}
-                />
-              </View>
 
-              {divisibleParents.length > 0 && (
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: palette.textSecondary }]}>
-                    Vagy részpályája egy főteremnek:
-                  </Text>
+                <IOSSeparator inset={Space.lg} />
+
+                <View style={styles.chipsSection}>
+                  <Text style={[IOSType.footnote, { color: palette.textMuted }]}>Sportág *</Text>
                   <View style={styles.chipGrid}>
-                    <Pressable
-                      onPress={() => setParentCourtId(null)}
-                      style={[
-                        styles.chip,
-                        {
-                          backgroundColor: !parentCourtId ? palette.primary : palette.surface,
-                          borderColor: !parentCourtId ? palette.primary : palette.border,
-                        },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.chipText,
-                          { color: !parentCourtId ? palette.onPrimary : palette.textSecondary },
-                        ]}>
-                        Önálló pálya
-                      </Text>
-                    </Pressable>
-                    {divisibleParents.map((p) => {
-                      const active = parentCourtId === p.id;
+                    {SPORTS.map((s) => {
+                      const active = sport === s;
                       return (
                         <Pressable
-                          key={p.id}
-                          onPress={() => {
-                            setParentCourtId(p.id);
-                            setIsDivisibleParent(false);
-                          }}
-                          style={[
+                          key={s}
+                          onPress={() => setSport(s)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          style={({ pressed }) => [
                             styles.chip,
                             {
-                              backgroundColor: active ? palette.primary : palette.surface,
-                              borderColor: active ? palette.primary : palette.border,
+                              backgroundColor: active ? palette.primary : palette.surfaceSubtle,
+                              opacity: pressed ? 0.78 : 1,
                             },
                           ]}>
                           <Text
@@ -279,36 +154,164 @@ export function CourtFormModal({
                               styles.chipText,
                               { color: active ? palette.onPrimary : palette.textSecondary },
                             ]}>
-                            {p.name}
+                            {SPORT_META[s].label}
                           </Text>
                         </Pressable>
                       );
                     })}
                   </View>
                 </View>
-              )}
+              </IOSGroupedCard>
             </View>
 
-            {error && (
-              <View style={[styles.errorBanner, { backgroundColor: palette.dangerSoft }]}>
-                <Ionicons name="alert-circle" size={18} color={palette.danger} />
-                <Text style={[styles.errorText, { color: palette.danger }]}>{error}</Text>
-              </View>
-            )}
+            {/* Pricing & Hours */}
+            <View>
+              <IOSSectionHeader title="Árazás és nyitvatartás" />
+              <IOSGroupedCard>
+                <View style={styles.formRow}>
+                  <Text style={[styles.formLabel, { color: palette.text }]}>Óradíj (din) *</Text>
+                  <TextInput
+                    value={hourlyRate}
+                    onChangeText={setHourlyRate}
+                    keyboardType="numeric"
+                    style={[styles.formInput, IOSType.tabular, { color: palette.text }]}
+                  />
+                </View>
 
-            <View style={styles.actions}>
-              <Pressable onPress={onClose} style={[styles.secBtn, { borderColor: palette.border }]}>
-                <Text style={[styles.secBtnText, { color: palette.text }]}>Mégse</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleSubmit}
-                disabled={submitting}
-                style={[styles.priBtn, { backgroundColor: palette.primary, opacity: submitting ? 0.6 : 1 }]}>
-                <Text style={[styles.priBtnText, { color: palette.onPrimary }]}>
-                  {submitting ? 'Mentés...' : 'Mentés'}
-                </Text>
-              </Pressable>
+                <IOSSeparator inset={Space.lg} />
+
+                <View style={styles.formRow}>
+                  <Text style={[styles.formLabel, { color: palette.text }]}>Ajánlott fő *</Text>
+                  <TextInput
+                    value={capacity}
+                    onChangeText={setCapacity}
+                    keyboardType="numeric"
+                    style={[styles.formInput, IOSType.tabular, { color: palette.text }]}
+                  />
+                </View>
+
+                <IOSSeparator inset={Space.lg} />
+
+                <View style={styles.formRow}>
+                  <Text style={[styles.formLabel, { color: palette.text }]}>Nyitás (óra)</Text>
+                  <TextInput
+                    value={openHour}
+                    onChangeText={setOpenHour}
+                    keyboardType="numeric"
+                    style={[styles.formInput, IOSType.tabular, { color: palette.text }]}
+                  />
+                </View>
+
+                <IOSSeparator inset={Space.lg} />
+
+                <View style={styles.formRow}>
+                  <Text style={[styles.formLabel, { color: palette.text }]}>Zárás (óra)</Text>
+                  <TextInput
+                    value={closeHour}
+                    onChangeText={setCloseHour}
+                    keyboardType="numeric"
+                    style={[styles.formInput, IOSType.tabular, { color: palette.text }]}
+                  />
+                </View>
+              </IOSGroupedCard>
             </View>
+
+            {/* US-12 Divisible Hall Configuration */}
+            <View>
+              <IOSSectionHeader title="Osztható terem (US-12)" />
+              <IOSGroupedCard>
+                <View style={styles.switchRow}>
+                  <View style={styles.switchLabelWrap}>
+                    <Text style={[IOSType.callout, { color: palette.text }]}>
+                      Osztható főterem
+                    </Text>
+                    <Text style={[IOSType.caption, { color: palette.textMuted }]}>
+                      Részpályák kapcsolhatók hozzá (pl. Nagyterem → Kosár A, B)
+                    </Text>
+                  </View>
+                  <Switch
+                    value={isDivisibleParent && !parentCourtId}
+                    onValueChange={(val) => {
+                      setIsDivisibleParent(val);
+                      if (val) setParentCourtId(null);
+                    }}
+                    trackColor={{ false: palette.surfaceMuted, true: palette.success }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                {divisibleParents.length > 0 ? (
+                  <>
+                    <IOSSeparator inset={Space.lg} />
+                    <View style={styles.chipsSection}>
+                      <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
+                        Vagy részpályája egy főteremnek:
+                      </Text>
+                      <View style={styles.chipGrid}>
+                        <Pressable
+                          onPress={() => setParentCourtId(null)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: !parentCourtId }}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor: !parentCourtId
+                                ? palette.primary
+                                : palette.surfaceSubtle,
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.chipText,
+                              { color: !parentCourtId ? palette.onPrimary : palette.textSecondary },
+                            ]}>
+                            Önálló pálya
+                          </Text>
+                        </Pressable>
+                        {divisibleParents.map((p) => {
+                          const active = parentCourtId === p.id;
+                          return (
+                            <Pressable
+                              key={p.id}
+                              onPress={() => {
+                                setParentCourtId(p.id);
+                                setIsDivisibleParent(false);
+                              }}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: active }}
+                              style={[
+                                styles.chip,
+                                {
+                                  backgroundColor: active
+                                    ? palette.primary
+                                    : palette.surfaceSubtle,
+                                },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  { color: active ? palette.onPrimary : palette.textSecondary },
+                                ]}>
+                                {p.name}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  </>
+                ) : null}
+              </IOSGroupedCard>
+            </View>
+
+            {error ? <IOSBanner tone="danger" text={error} /> : null}
+
+            <IOSButton
+              label={submitting ? 'Mentés...' : 'Mentés'}
+              loading={submitting}
+              fullWidth
+              onPress={handleSubmit}
+            />
           </ScrollView>
         </View>
       </View>
@@ -319,61 +322,42 @@ export function CourtFormModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     alignItems: 'center',
-    padding: Space.lg,
   },
   sheet: {
     width: '100%',
-    maxWidth: 520,
-    maxHeight: '90%',
-    borderRadius: Radius.lg,
-    borderWidth: 1,
+    maxWidth: 540,
+    maxHeight: '92%',
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
     overflow: 'hidden',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Space.lg,
-    paddingVertical: Space.md,
-    borderBottomWidth: 1,
-  },
-  title: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   formBody: {
     padding: Space.lg,
-    gap: Space.md,
+    paddingBottom: Space.xxl,
+    gap: Space.lg,
   },
-  field: {
-    gap: 6,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  input: {
-    height: 44,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    paddingHorizontal: Space.md,
-    fontSize: 15,
-  },
-  row2: {
+  formRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    paddingHorizontal: Space.lg,
     gap: Space.md,
   },
-  half: {
+  formLabel: {
+    width: 108,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  formInput: {
     flex: 1,
+    fontSize: 15,
+    minHeight: 44,
+  },
+  chipsSection: {
+    padding: Space.lg,
+    gap: Space.sm,
   },
   chipGrid: {
     flexDirection: 'row',
@@ -381,80 +365,25 @@ const styles = StyleSheet.create({
     gap: Space.sm,
   },
   chip: {
+    minHeight: 36,
     paddingHorizontal: Space.md,
-    paddingVertical: 8,
     borderRadius: Radius.full,
-    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   chipText: {
     fontSize: 13,
     fontWeight: '600',
   },
-  divisibleBox: {
-    padding: Space.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    gap: Space.md,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    padding: Space.lg,
     gap: Space.md,
   },
   switchLabelWrap: {
     flex: 1,
     gap: 2,
-  },
-  switchTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  switchDesc: {
-    fontSize: 12,
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-    padding: Space.md,
-    borderRadius: Radius.sm,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: Space.sm,
-    marginTop: Space.xs,
-  },
-  secBtn: {
-    flex: 1,
-    height: 46,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  priBtn: {
-    flex: 2,
-    height: 46,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  priBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

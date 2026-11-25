@@ -13,11 +13,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
+import {
+  IOSBanner,
+  IOSButton,
+  IOSGroupedCard,
+  IOSSectionHeader,
+  IOSSeparator,
+} from '@/components/ios/IOSPrimitives';
+import { getCardShadow, IOSType, Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 export default function LoginScreen() {
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
   const { backendMode, syncError, state, login, quickLoginDemo, verifyEmail } = useAppStore();
 
   const [email, setEmail] = useState('');
@@ -46,6 +53,7 @@ export default function LoginScreen() {
 
   const handleVerifyPending = async () => {
     if (!pendingVerifyEmail) return;
+    setError(null);
     setSubmitting(true);
     try {
       const res = await verifyEmail(pendingVerifyEmail, verifyCode);
@@ -66,61 +74,58 @@ export default function LoginScreen() {
           <View style={styles.container}>
             {/* Brand Hero */}
             <View style={styles.hero}>
-              <View style={[styles.logoBox, { backgroundColor: palette.primary }]}>
-                <Ionicons name="tennisball-outline" size={28} color={palette.onPrimary} />
+              <View
+                style={[
+                  styles.logoBox,
+                  { backgroundColor: palette.primary },
+                  getCardShadow(isDark),
+                ]}>
+                <Ionicons name="tennisball" size={32} color={palette.onPrimary} />
               </View>
-              <Text style={[styles.appName, { color: palette.text }]}>PályaPont</Text>
-              <Text style={[styles.tagline, { color: palette.textSecondary }]}>
-                {state.center.name} • Online pályafoglalás sorban állás nélkül
+              <Text style={[IOSType.largeTitle, { color: palette.text }]}>PályaPont</Text>
+              <Text style={[styles.tagline, { color: palette.textMuted }]}>
+                {state.center.name} • Online pályafoglalás
               </Text>
             </View>
 
-            {/* Login Form */}
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: palette.surface, borderColor: palette.border },
-              ]}>
-              <Text style={[styles.cardTitle, { color: palette.text }]}>Bejelentkezés</Text>
+            {/* Inset Grouped Login Form */}
+            <View style={styles.sectionBlock}>
+              <IOSSectionHeader title="Bejelentkezés" />
+              <IOSGroupedCard>
+                <View style={styles.inputRow}>
+                  <Text style={[styles.rowLabel, { color: palette.text }]}>E-mail</Text>
+                  <TextInput
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    placeholder="nev@pelda.hu"
+                    placeholderTextColor={palette.textMuted}
+                    accessibilityLabel="E-mail-cím"
+                    style={[styles.rowInput, { color: palette.text }]}
+                  />
+                </View>
 
-              <View style={styles.field}>
-                <Text style={[styles.label, { color: palette.textSecondary }]}>E-mail-cím</Text>
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  placeholder="nev@pelda.hu"
-                  placeholderTextColor={palette.textMuted}
-                  style={[
-                    styles.input,
-                    {
-                      color: palette.text,
-                      backgroundColor: palette.surfaceSubtle,
-                      borderColor: palette.border,
-                    },
-                  ]}
-                />
-              </View>
+                <IOSSeparator inset={Space.lg} />
 
-              <View style={styles.field}>
-                <Text style={[styles.label, { color: palette.textSecondary }]}>Jelszó</Text>
-                <View
-                  style={[
-                    styles.passwordWrap,
-                    { backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                  ]}>
+                <View style={styles.inputRow}>
+                  <Text style={[styles.rowLabel, { color: palette.text }]}>Jelszó</Text>
                   <TextInput
                     value={password}
                     onChangeText={setPassword}
                     secureTextEntry={!showPassword}
-                    placeholder="••••••"
+                    autoComplete="password"
+                    placeholder="Kötelező"
                     placeholderTextColor={palette.textMuted}
-                    style={[styles.passwordInput, { color: palette.text }]}
+                    accessibilityLabel="Jelszó"
+                    style={[styles.rowInput, { color: palette.text }]}
                   />
                   <Pressable
                     onPress={() => setShowPassword((v) => !v)}
+                    accessibilityRole="button"
                     accessibilityLabel={showPassword ? 'Jelszó elrejtése' : 'Jelszó mutatása'}
+                    hitSlop={6}
                     style={styles.eyeBtn}>
                     <Ionicons
                       name={showPassword ? 'eye-off-outline' : 'eye-outline'}
@@ -129,14 +134,10 @@ export default function LoginScreen() {
                     />
                   </Pressable>
                 </View>
-              </View>
+              </IOSGroupedCard>
 
-              {pendingVerifyEmail && (
-                <View
-                  style={[
-                    styles.verifyBox,
-                    { backgroundColor: palette.warningSoft, borderColor: palette.closedBorder },
-                  ]}>
+              {pendingVerifyEmail ? (
+                <IOSGroupedCard style={styles.verifyCard}>
                   <Text style={[styles.verifyTitle, { color: palette.closedText }]}>
                     E-mail megerősítés szükséges ({pendingVerifyEmail})
                   </Text>
@@ -149,151 +150,134 @@ export default function LoginScreen() {
                       keyboardType="number-pad"
                       style={[
                         styles.verifyInput,
+                        IOSType.tabular,
                         {
                           color: palette.text,
-                          backgroundColor: palette.surface,
-                          borderColor: palette.border,
+                          backgroundColor: palette.surfaceSubtle,
                         },
                       ]}
                     />
-                    <Pressable
+                    <IOSButton
+                      label="Aktiválás"
+                      compact
+                      loading={submitting}
                       onPress={handleVerifyPending}
-                      style={[styles.verifyBtn, { backgroundColor: palette.primary }]}>
-                      <Text style={[styles.verifyBtnText, { color: palette.onPrimary }]}>
-                        Aktiválás
-                      </Text>
-                    </Pressable>
+                    />
                   </View>
-                </View>
-              )}
+                </IOSGroupedCard>
+              ) : null}
 
-              {error && (
-                <View style={[styles.errorBanner, { backgroundColor: palette.dangerSoft }]}>
-                  <Ionicons name="alert-circle" size={18} color={palette.danger} />
-                  <Text style={[styles.errorText, { color: palette.danger }]}>{error}</Text>
-                </View>
-              )}
+              {error ? <IOSBanner tone="danger" text={error} /> : null}
 
-              <Pressable
+              <IOSButton
+                label={submitting ? 'Belépés...' : 'Belépés'}
+                loading={submitting}
+                fullWidth
                 onPress={handleLogin}
-                disabled={submitting}
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  { backgroundColor: palette.primary, opacity: submitting ? 0.6 : pressed ? 0.85 : 1 },
-                ]}>
-                <Text style={[styles.primaryBtnText, { color: palette.onPrimary }]}>
-                  {submitting ? 'Belépés...' : 'Belépés a fiókba'}
-                </Text>
-              </Pressable>
+              />
 
               <View style={styles.registerRow}>
-                <Text style={[styles.registerPrompt, { color: palette.textSecondary }]}>
+                <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
                   Még nincs fiókod?
                 </Text>
                 <Link href="/(auth)/register" asChild>
-                  <Pressable>
-                    <Text style={[styles.registerLink, { color: palette.primaryText }]}>
-                      Regisztráció (100 induló pont)
+                  <Pressable
+                    accessibilityRole="link"
+                    hitSlop={8}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                    <Text style={[styles.registerLink, { color: palette.primary }]}>
+                      Fiók létrehozása (100 induló pont)
                     </Text>
                   </Pressable>
                 </Link>
               </View>
             </View>
 
-            {/* Backend Connection Status + Quick Demo */}
+            {/* Backend Connection Status / Quick Demo */}
             {backendMode === 'supabase' ? (
-              <View
-                style={[
-                  styles.card,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <View style={styles.demoHeader}>
-                  <Ionicons name="cloud-done-outline" size={18} color={palette.freeText} />
-                  <Text style={[styles.demoTitle, { color: palette.text }]}>
-                    Supabase adatbázis csatlakoztatva
-                  </Text>
-                </View>
-                <Text style={[styles.demoDesc, { color: palette.textMuted }]}>
-                  Élő Supabase Auth & PostgreSQL mód aktív. Regisztrálj egy fiókot, vagy lépj be a Supabase fiókoddal.
-                </Text>
-                {syncError && (
-                  <View style={[styles.errorBanner, { backgroundColor: palette.dangerSoft }]}>
-                    <Ionicons name="alert-circle" size={18} color={palette.danger} />
-                    <Text style={[styles.errorText, { color: palette.danger }]}>{syncError}</Text>
+              <View style={styles.sectionBlock}>
+                <IOSSectionHeader title="Adatbázis kapcsolat" />
+                <IOSGroupedCard style={styles.statusCard}>
+                  <View style={styles.statusRow}>
+                    <View style={[styles.statusDot, { backgroundColor: palette.freeDot }]} />
+                    <View style={styles.statusTextWrap}>
+                      <Text style={[IOSType.callout, { color: palette.text }]}>
+                        Supabase adatbázis csatlakoztatva
+                      </Text>
+                      <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
+                        Élő Supabase Auth & PostgreSQL mód aktív.
+                      </Text>
+                    </View>
                   </View>
-                )}
+                  {syncError ? <IOSBanner tone="danger" text={syncError} /> : null}
+                </IOSGroupedCard>
               </View>
             ) : (
-              <View
-                style={[
-                  styles.card,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <View style={styles.demoHeader}>
-                  <Ionicons name="flash-outline" size={18} color={palette.primaryText} />
-                  <Text style={[styles.demoTitle, { color: palette.text }]}>
-                    Gyors demó belépés (Helyi MVP mód)
-                  </Text>
-                </View>
-                <Text style={[styles.demoDesc, { color: palette.textMuted }]}>
-                  Próbáld ki a szerepköröket helyi módban, vagy add meg a Supabase kulcsokat a `.env` fájlban az élő adatbázishoz:
-                </Text>
-
-                <View style={styles.demoGrid}>
+              <View style={styles.sectionBlock}>
+                <IOSSectionHeader title="Gyors demó belépés" rightLabel="Helyi MVP" />
+                <IOSGroupedCard>
                   {state.users
                     .filter((u) => u.emailVerified)
                     .slice(0, 4)
-                    .map((u) => (
-                      <Pressable
-                        key={u.id}
-                        onPress={() => quickLoginDemo(u.id)}
-                        style={({ pressed }) => [
-                          styles.demoBtn,
-                          {
-                            backgroundColor: palette.surfaceSubtle,
-                            borderColor: palette.border,
-                            opacity: pressed ? 0.75 : 1,
-                          },
-                        ]}>
-                        <View style={styles.demoBtnTop}>
-                          <Text style={[styles.demoName, { color: palette.text }]} numberOfLines={1}>
-                            {u.name}
-                          </Text>
-                          <View
-                            style={[
-                              styles.badge,
-                              {
-                                backgroundColor:
-                                  u.role === 'manager'
-                                    ? palette.primarySoft
-                                    : u.reliabilityPoints < 50
-                                      ? palette.warningSoft
-                                      : palette.freeBg,
-                              },
+                    .map((u, idx) => {
+                      const initials = u.name
+                        .split(' ')
+                        .map((p) => p[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase();
+                      const isLow = u.role === 'player' && u.reliabilityPoints < 50;
+                      const badgeBg =
+                        u.role === 'manager'
+                          ? palette.primarySoft
+                          : isLow
+                            ? palette.warningSoft
+                            : palette.freeBg;
+                      const badgeFg =
+                        u.role === 'manager'
+                          ? palette.primaryText
+                          : isLow
+                            ? palette.closedText
+                            : palette.freeText;
+
+                      return (
+                        <React.Fragment key={u.id}>
+                          {idx > 0 ? <IOSSeparator inset={64} /> : null}
+                          <Pressable
+                            onPress={() => quickLoginDemo(u.id)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Belépés mint ${u.name}`}
+                            style={({ pressed }) => [
+                              styles.demoRow,
+                              { opacity: pressed ? 0.65 : 1 },
                             ]}>
-                            <Text
-                              style={[
-                                styles.badgeText,
-                                {
-                                  color:
-                                    u.role === 'manager'
-                                      ? palette.primaryText
-                                      : u.reliabilityPoints < 50
-                                        ? palette.warning
-                                        : palette.freeText,
-                                },
-                              ]}>
-                              {ROLE_LABELS[u.role]}
-                              {u.role === 'player' ? ` • ${u.reliabilityPoints} pt` : ''}
-                            </Text>
-                          </View>
-                        </View>
-                        <Text style={[styles.demoEmail, { color: palette.textMuted }]}>
-                          {u.email}
-                        </Text>
-                      </Pressable>
-                    ))}
-                </View>
+                            <View style={[styles.demoAvatar, { backgroundColor: palette.primarySoft }]}>
+                              <Text style={[styles.demoAvatarText, { color: palette.primaryText }]}>
+                                {initials}
+                              </Text>
+                            </View>
+                            <View style={styles.demoCenter}>
+                              <View style={styles.demoTopLine}>
+                                <Text style={[styles.demoName, { color: palette.text }]} numberOfLines={1}>
+                                  {u.name}
+                                </Text>
+                                <View style={[styles.badge, { backgroundColor: badgeBg }]}>
+                                  <Text style={[styles.badgeText, IOSType.tabular, { color: badgeFg }]}>
+                                    {ROLE_LABELS[u.role]}
+                                    {u.role === 'player' ? ` • ${u.reliabilityPoints} pt` : ''}
+                                  </Text>
+                                </View>
+                              </View>
+                              <Text style={[IOSType.footnote, { color: palette.textMuted }]} numberOfLines={1}>
+                                {u.email}
+                              </Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+                          </Pressable>
+                        </React.Fragment>
+                      );
+                    })}
+                </IOSGroupedCard>
               </View>
             )}
           </View>
@@ -311,176 +295,143 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scroll: {
-    padding: Space.lg,
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.xl,
     paddingBottom: Space.xxl,
     alignItems: 'center',
   },
   container: {
     width: '100%',
-    maxWidth: 480,
-    gap: Space.lg,
+    maxWidth: 440,
+    gap: Space.xl,
   },
   hero: {
     alignItems: 'center',
-    gap: Space.sm,
-    paddingTop: Space.md,
+    gap: 6,
+    paddingTop: Space.sm,
   },
   logoBox: {
-    width: 56,
-    height: 56,
+    width: 68,
+    height: 68,
     borderRadius: Radius.lg,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  appName: {
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.6,
+    marginBottom: 4,
   },
   tagline: {
-    fontSize: 14,
+    fontSize: 15,
     textAlign: 'center',
   },
-  card: {
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    padding: Space.lg,
+  sectionBlock: {
     gap: Space.md,
   },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  field: {
-    gap: 6,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  input: {
-    height: 46,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    paddingHorizontal: Space.md,
-    fontSize: 15,
-  },
-  passwordWrap: {
-    height: 46,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
+  inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: Space.md,
+    minHeight: 50,
+    paddingHorizontal: Space.lg,
+    gap: Space.md,
   },
-  passwordInput: {
+  rowLabel: {
+    width: 64,
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  rowInput: {
     flex: 1,
-    fontSize: 15,
-    height: '100%',
+    fontSize: 16,
+    minHeight: 46,
   },
   eyeBtn: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: -10,
   },
-  verifyBox: {
-    padding: Space.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
+  verifyCard: {
+    padding: Space.lg,
     gap: Space.sm,
   },
   verifyTitle: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   verifyRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: Space.sm,
   },
   verifyInput: {
     flex: 1,
     height: 42,
     borderRadius: Radius.sm,
-    borderWidth: 1,
     paddingHorizontal: Space.md,
-  },
-  verifyBtn: {
-    paddingHorizontal: Space.md,
-    borderRadius: Radius.sm,
-    justifyContent: 'center',
-  },
-  verifyBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-    padding: Space.md,
-    borderRadius: Radius.sm,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: '600',
-  },
-  primaryBtn: {
-    height: 48,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
   },
   registerRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: Space.xs,
+    gap: 6,
     flexWrap: 'wrap',
-  },
-  registerPrompt: {
-    fontSize: 14,
+    paddingVertical: 4,
   },
   registerLink: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
-  demoHeader: {
+  statusCard: {
+    padding: Space.lg,
+    gap: Space.md,
+  },
+  statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.sm,
+    gap: Space.md,
   },
-  demoTitle: {
-    fontSize: 15,
+  statusDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  statusTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  demoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Space.lg,
+    paddingVertical: 12,
+    minHeight: 60,
+    gap: Space.md,
+  },
+  demoAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demoAvatarText: {
+    fontSize: 13,
     fontWeight: '700',
   },
-  demoDesc: {
-    fontSize: 13,
-    lineHeight: 18,
+  demoCenter: {
+    flex: 1,
+    gap: 2,
   },
-  demoGrid: {
-    gap: Space.sm,
-  },
-  demoBtn: {
-    padding: Space.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    gap: 4,
-  },
-  demoBtnTop: {
+  demoTopLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Space.sm,
   },
   demoName: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '600',
     flex: 1,
   },
   badge: {
@@ -491,8 +442,5 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: 11,
     fontWeight: '700',
-  },
-  demoEmail: {
-    fontSize: 12,
   },
 });

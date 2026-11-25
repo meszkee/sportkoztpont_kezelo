@@ -1,17 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import {
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
+import { IOSGroupedCard, IOSSeparator, IOSSheetHeader } from '@/components/ios/IOSPrimitives';
+import { getWebBlurStyle, IOSType, Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 export function AppHeader() {
@@ -27,7 +20,8 @@ export function AppHeader() {
   } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const topPad = Platform.OS === 'web' ? Space.md : Math.max(insets.top, Space.sm);
+  const topPad = Platform.OS === 'web' ? 10 : Math.max(insets.top, Space.sm);
+  const isRestricted = currentUser?.role === 'player' && currentUser.reliabilityPoints < 50;
 
   return (
     <>
@@ -36,14 +30,15 @@ export function AppHeader() {
           styles.header,
           {
             paddingTop: topPad,
-            backgroundColor: palette.surface,
-            borderBottomColor: palette.border,
+            backgroundColor: palette.chromeBg,
+            borderBottomColor: palette.separator,
           },
+          getWebBlurStyle(),
         ]}>
         <View style={styles.inner}>
           <View style={styles.brandRow}>
             <View style={[styles.logoMark, { backgroundColor: palette.primary }]}>
-              <Ionicons name="tennisball-outline" size={18} color={palette.onPrimary} />
+              <Ionicons name="tennisball" size={16} color={palette.onPrimary} />
             </View>
             <View style={styles.brandTextWrap}>
               <Text style={[styles.brandName, { color: palette.text }]} numberOfLines={1}>
@@ -55,41 +50,30 @@ export function AppHeader() {
             </View>
           </View>
 
-          {currentUser && (
+          {currentUser ? (
             <View style={styles.rightActions}>
-              <View
-                style={[
-                  styles.rolePill,
-                  { backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                ]}>
+              <View style={[styles.rolePill, { backgroundColor: palette.surfaceSubtle }]}>
                 <Text style={[styles.roleText, { color: palette.textSecondary }]}>
                   {ROLE_LABELS[currentUser.role]}
                 </Text>
-                {currentUser.role === 'player' && (
+                {currentUser.role === 'player' ? (
                   <View
                     style={[
                       styles.pointBadge,
                       {
-                        backgroundColor:
-                          currentUser.reliabilityPoints < 50
-                            ? palette.warningSoft
-                            : palette.primarySoft,
+                        backgroundColor: isRestricted ? palette.warningSoft : palette.primarySoft,
                       },
                     ]}>
                     <Text
                       style={[
                         styles.pointBadgeText,
-                        {
-                          color:
-                            currentUser.reliabilityPoints < 50
-                              ? palette.warning
-                              : palette.primaryText,
-                        },
+                        IOSType.tabular,
+                        { color: isRestricted ? palette.closedText : palette.primaryText },
                       ]}>
                       {currentUser.reliabilityPoints} pt
                     </Text>
                   </View>
-                )}
+                ) : null}
               </View>
 
               <Pressable
@@ -100,21 +84,24 @@ export function AppHeader() {
                   styles.bellBtn,
                   {
                     backgroundColor: palette.surfaceSubtle,
-                    borderColor: palette.border,
-                    opacity: pressed ? 0.75 : 1,
+                    opacity: pressed ? 0.72 : 1,
                   },
                 ]}>
-                <Ionicons name="notifications-outline" size={20} color={palette.text} />
-                {unreadNotificationsCount > 0 && (
+                <Ionicons
+                  name={unreadNotificationsCount > 0 ? 'notifications' : 'notifications-outline'}
+                  size={19}
+                  color={unreadNotificationsCount > 0 ? palette.primary : palette.text}
+                />
+                {unreadNotificationsCount > 0 ? (
                   <View style={[styles.unreadDot, { backgroundColor: palette.danger }]}>
-                    <Text style={styles.unreadText}>
+                    <Text style={[styles.unreadText, IOSType.tabular]}>
                       {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
                     </Text>
                   </View>
-                )}
+                ) : null}
               </Pressable>
             </View>
-          )}
+          ) : null}
         </View>
       </View>
 
@@ -123,107 +110,115 @@ export function AppHeader() {
         animationType="slide"
         transparent
         onRequestClose={() => setNotifOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalSheet,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}>
-            <View style={[styles.modalHeader, { borderBottomColor: palette.border }]}>
-              <View>
-                <Text style={[styles.modalTitle, { color: palette.text }]}>Értesítési központ</Text>
-                <Text style={[styles.modalSub, { color: palette.textMuted }]}>
-                  Alkalmazáson belüli értesítések
-                </Text>
-              </View>
-              <View style={styles.modalHeaderActions}>
-                {unreadNotificationsCount > 0 && (
-                  <Pressable
-                    onPress={markAllNotificationsRead}
-                    style={({ pressed }) => [
-                      styles.markAllBtn,
-                      { backgroundColor: palette.primarySoft, opacity: pressed ? 0.75 : 1 },
-                    ]}>
-                    <Text style={[styles.markAllText, { color: palette.primaryText }]}>
-                      Mind olvasott
-                    </Text>
-                  </Pressable>
-                )}
-                <Pressable
-                  onPress={() => setNotifOpen(false)}
-                  accessibilityLabel="Bezárás"
-                  style={styles.closeBtn}>
-                  <Ionicons name="close" size={22} color={palette.text} />
-                </Pressable>
-              </View>
+        <View style={[styles.modalOverlay, { backgroundColor: palette.scrim }]}>
+          <View style={[styles.modalSheet, { backgroundColor: palette.canvas }]}>
+            <View style={{ backgroundColor: palette.surface }}>
+              <IOSSheetHeader
+                title="Értesítések"
+                subtitle="Alkalmazáson belüli közlemények"
+                leftLabel="Bezárás"
+                onClose={() => setNotifOpen(false)}
+                rightAction={
+                  unreadNotificationsCount > 0 ? (
+                    <Pressable
+                      onPress={markAllNotificationsRead}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                      <Text style={[styles.markAllText, { color: palette.primary }]}>
+                        Mind olvasott
+                      </Text>
+                    </Pressable>
+                  ) : undefined
+                }
+              />
             </View>
 
             <ScrollView contentContainerStyle={styles.notifList}>
               {userNotifications.length === 0 ? (
-                <View style={styles.emptyWrap}>
-                  <Ionicons
-                    name="notifications-off-outline"
-                    size={36}
-                    color={palette.textMuted}
-                  />
-                  <Text style={[styles.emptyTitle, { color: palette.text }]}>
+                <IOSGroupedCard style={styles.emptyCard}>
+                  <View style={[styles.emptyIconCircle, { backgroundColor: palette.surfaceSubtle }]}>
+                    <Ionicons
+                      name="notifications-off-outline"
+                      size={28}
+                      color={palette.textMuted}
+                    />
+                  </View>
+                  <Text style={[IOSType.headline, { color: palette.text }]}>
                     Nincs új értesítés
                   </Text>
                   <Text style={[styles.emptyBody, { color: palette.textMuted }]}>
-                    A foglalásokkal és pályalezárásokkal kapcsolatos hírek itt jelennek meg.
+                    A foglalásokkal és pályalezárásokkal kapcsolatos értesítések itt jelennek meg.
                   </Text>
-                </View>
+                </IOSGroupedCard>
               ) : (
-                userNotifications.map((notif) => {
-                  const iconName =
-                    notif.type === 'warning'
-                      ? 'warning-outline'
-                      : notif.type === 'success'
-                        ? 'checkmark-circle-outline'
-                        : 'information-circle-outline';
-                  const iconColor =
-                    notif.type === 'warning'
-                      ? palette.warning
-                      : notif.type === 'success'
-                        ? palette.success
-                        : palette.primary;
+                <IOSGroupedCard>
+                  {userNotifications.map((notif, idx) => {
+                    const iconName =
+                      notif.type === 'warning'
+                        ? 'warning'
+                        : notif.type === 'success'
+                          ? 'checkmark-circle'
+                          : 'information-circle';
+                    const iconColor =
+                      notif.type === 'warning'
+                        ? palette.warning
+                        : notif.type === 'success'
+                          ? palette.success
+                          : palette.primary;
+                    const iconBg =
+                      notif.type === 'warning'
+                        ? palette.warningSoft
+                        : notif.type === 'success'
+                          ? palette.successSoft
+                          : palette.primarySoft;
 
-                  return (
-                    <Pressable
-                      key={notif.id}
-                      onPress={() => markNotificationRead(notif.id)}
-                      style={[
-                        styles.notifCard,
-                        {
-                          backgroundColor: notif.read ? palette.surface : palette.surfaceSubtle,
-                          borderColor: notif.read ? palette.border : palette.primary,
-                        },
-                      ]}>
-                      <Ionicons name={iconName} size={20} color={iconColor} style={styles.notifIcon} />
-                      <View style={styles.notifBody}>
-                        <View style={styles.notifTitleRow}>
-                          <Text style={[styles.notifTitle, { color: palette.text }]}>
-                            {notif.title}
-                          </Text>
-                          {!notif.read && (
-                            <View style={[styles.newPill, { backgroundColor: palette.primary }]} />
-                          )}
-                        </View>
-                        <Text style={[styles.notifMsg, { color: palette.textSecondary }]}>
-                          {notif.message}
-                        </Text>
-                        <Text style={[styles.notifTime, { color: palette.textMuted }]}>
-                          {new Date(notif.createdAt).toLocaleString('hu-HU', {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  );
-                })
+                    return (
+                      <React.Fragment key={notif.id}>
+                        {idx > 0 ? <IOSSeparator inset={60} /> : null}
+                        <Pressable
+                          onPress={() => markNotificationRead(notif.id)}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            styles.notifRow,
+                            { opacity: pressed ? 0.72 : 1 },
+                          ]}>
+                          <View style={[styles.notifIconCircle, { backgroundColor: iconBg }]}>
+                            <Ionicons name={iconName} size={18} color={iconColor} />
+                          </View>
+                          <View style={styles.notifBody}>
+                            <View style={styles.notifTitleRow}>
+                              <Text
+                                style={[
+                                  styles.notifTitle,
+                                  {
+                                    color: palette.text,
+                                    fontWeight: notif.read ? '500' : '700',
+                                  },
+                                ]}>
+                                {notif.title}
+                              </Text>
+                              {!notif.read ? (
+                                <View style={[styles.newPill, { backgroundColor: palette.primary }]} />
+                              ) : null}
+                            </View>
+                            <Text style={[styles.notifMsg, { color: palette.textSecondary }]}>
+                              {notif.message}
+                            </Text>
+                            <Text style={[styles.notifTime, IOSType.tabular, { color: palette.textMuted }]}>
+                              {new Date(notif.createdAt).toLocaleString('hu-HU', {
+                                month: 'short',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      </React.Fragment>
+                    );
+                  })}
+                </IOSGroupedCard>
               )}
             </ScrollView>
           </View>
@@ -235,12 +230,12 @@ export function AppHeader() {
 
 const styles = StyleSheet.create({
   header: {
-    borderBottomWidth: 1,
-    paddingBottom: Space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 10,
     paddingHorizontal: Space.lg,
   },
   inner: {
-    maxWidth: 1040,
+    maxWidth: 1000,
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
@@ -251,13 +246,13 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.sm,
+    gap: 10,
     flexShrink: 1,
   },
   logoMark: {
-    width: 34,
-    height: 34,
-    borderRadius: Radius.sm,
+    width: 30,
+    height: 30,
+    borderRadius: Radius.xs,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -271,7 +266,7 @@ const styles = StyleSheet.create({
   },
   centerName: {
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '400',
   },
   rightActions: {
     flexDirection: 'row',
@@ -281,11 +276,10 @@ const styles = StyleSheet.create({
   rolePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.xs,
-    paddingHorizontal: Space.sm,
-    paddingVertical: 6,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: Radius.full,
-    borderWidth: 1,
   },
   roleText: {
     fontSize: 12,
@@ -301,19 +295,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   bellBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.full,
-    borderWidth: 1,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   unreadDot: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    minWidth: 18,
-    height: 18,
+    top: 2,
+    right: 2,
+    minWidth: 17,
+    height: 17,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
@@ -326,86 +319,63 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
   modalSheet: {
     width: '100%',
     maxWidth: 560,
-    maxHeight: '82%',
-    borderTopLeftRadius: Radius.lg,
-    borderTopRightRadius: Radius.lg,
-    borderWidth: 1,
+    maxHeight: '84%',
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
     overflow: 'hidden',
   },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Space.lg,
-    paddingVertical: Space.md,
-    borderBottomWidth: 1,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  modalSub: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  modalHeaderActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-  },
-  markAllBtn: {
-    paddingHorizontal: Space.md,
-    paddingVertical: Space.sm,
-    borderRadius: Radius.sm,
-  },
   markAllText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    fontSize: 14,
+    fontWeight: '600',
   },
   notifList: {
     padding: Space.lg,
-    gap: Space.sm,
+    paddingBottom: Space.xxl,
   },
-  emptyWrap: {
+  emptyCard: {
     alignItems: 'center',
     paddingVertical: Space.xxl,
+    paddingHorizontal: Space.xl,
     gap: Space.sm,
   },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Space.xs,
   },
   emptyBody: {
-    fontSize: 13,
+    fontSize: 14,
     textAlign: 'center',
     maxWidth: 280,
+    lineHeight: 20,
   },
-  notifCard: {
+  notifRow: {
     flexDirection: 'row',
-    padding: Space.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
+    alignItems: 'flex-start',
+    paddingHorizontal: Space.lg,
+    paddingVertical: 14,
     gap: Space.md,
   },
-  notifIcon: {
+  notifIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 2,
   },
   notifBody: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
   notifTitleRow: {
     flexDirection: 'row',
@@ -414,9 +384,9 @@ const styles = StyleSheet.create({
     gap: Space.sm,
   },
   notifTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
     flex: 1,
+    letterSpacing: -0.2,
   },
   newPill: {
     width: 8,
@@ -424,11 +394,11 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   notifMsg: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 19,
   },
   notifTime: {
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
 });

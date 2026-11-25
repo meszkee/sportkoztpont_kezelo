@@ -1,7 +1,8 @@
 import { DarkTheme, DefaultTheme, Redirect, Stack, ThemeProvider, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useMemo } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppStoreProvider, useAppPalette, useAppStore } from '@/context/AppStoreContext';
@@ -10,8 +11,23 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
   const { isHydrated, currentUser } = useAppStore();
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
   const segments = useSegments();
+
+  const navTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: palette.primary,
+        background: palette.canvas,
+        card: palette.surface,
+        text: palette.text,
+        border: palette.separator,
+      },
+    };
+  }, [isDark, palette]);
 
   useEffect(() => {
     if (isHydrated) {
@@ -22,6 +38,7 @@ function RootNavigator() {
   if (!isHydrated) {
     return (
       <View style={[styles.loader, { backgroundColor: palette.canvas }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <ActivityIndicator size="large" color={palette.primary} />
       </View>
     );
@@ -37,23 +54,22 @@ function RootNavigator() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(tabs)" />
-    </Stack>
+    <ThemeProvider value={navTheme}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(tabs)" />
+      </Stack>
+    </ThemeProvider>
   );
 }
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
   return (
     <SafeAreaProvider>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <AppStoreProvider>
-          <RootNavigator />
-        </AppStoreProvider>
-      </ThemeProvider>
+      <AppStoreProvider>
+        <RootNavigator />
+      </AppStoreProvider>
     </SafeAreaProvider>
   );
 }

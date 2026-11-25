@@ -1,8 +1,15 @@
-import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Radius, Space } from '@/constants/designSystem';
+import {
+  IOSBanner,
+  IOSButton,
+  IOSGroupedCard,
+  IOSSectionHeader,
+  IOSSeparator,
+  IOSSheetHeader,
+} from '@/components/ios/IOSPrimitives';
+import { IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Court } from '@/types/domain';
 import { toDateKey } from '@/utils/bookingRules';
@@ -62,99 +69,80 @@ export function ClosureModal({ visible, court, onClose, onClosed }: ClosureModal
   };
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <View style={styles.header}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={[styles.overlay, { backgroundColor: palette.scrim }]}>
+        <View style={[styles.sheet, { backgroundColor: palette.canvas }]}>
+          <View style={{ backgroundColor: palette.surface }}>
+            <IOSSheetHeader title="Pálya lezárása" subtitle={court.name} onClose={onClose} />
+          </View>
+
+          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             <View>
-              <Text style={[styles.title, { color: palette.text }]}>Pálya időszakos lezárása</Text>
-              <Text style={[styles.sub, { color: palette.textMuted }]}>{court.name}</Text>
-            </View>
-            <Pressable onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={palette.text} />
-            </Pressable>
-          </View>
+              <IOSSectionHeader title="Időtartam és indoklás" />
+              <IOSGroupedCard>
+                <View style={styles.formRow}>
+                  <Text style={[styles.formLabel, { color: palette.text }]}>Kezdet</Text>
+                  <TextInput
+                    value={startDate}
+                    onChangeText={setStartDate}
+                    placeholder="ÉÉÉÉ-HH-NN"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.formInput, IOSType.tabular, { color: palette.text }]}
+                  />
+                </View>
 
-          <View style={styles.row2}>
-            <View style={styles.half}>
-              <Text style={[styles.label, { color: palette.textSecondary }]}>Kezdő dátum</Text>
-              <TextInput
-                value={startDate}
-                onChangeText={setStartDate}
-                placeholder="ÉÉÉÉ-HH-NN"
-                placeholderTextColor={palette.textMuted}
-                style={[
-                  styles.input,
-                  { color: palette.text, backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                ]}
+                <IOSSeparator inset={Space.lg} />
+
+                <View style={styles.formRow}>
+                  <Text style={[styles.formLabel, { color: palette.text }]}>Vége</Text>
+                  <TextInput
+                    value={endDate}
+                    onChangeText={setEndDate}
+                    placeholder="ÉÉÉÉ-HH-NN"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.formInput, IOSType.tabular, { color: palette.text }]}
+                  />
+                </View>
+
+                <IOSSeparator inset={Space.lg} />
+
+                <View style={styles.formRow}>
+                  <Text style={[styles.formLabel, { color: palette.text }]}>Indok *</Text>
+                  <TextInput
+                    value={reason}
+                    onChangeText={setReason}
+                    placeholder="pl. Parketta csiszolás"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.formInput, { color: palette.text }]}
+                  />
+                </View>
+              </IOSGroupedCard>
+            </View>
+
+            {affectedBookings.length > 0 ? (
+              <IOSBanner
+                tone="warning"
+                icon="warning"
+                text={`Figyelem! Erre az időszakra már van ${affectedBookings.length} aktív foglalás. Mentéskor a foglalások törlődnek, az érintett játékosok értesítést kapnak (pontlevonás nélkül).`}
               />
-            </View>
-            <View style={styles.half}>
-              <Text style={[styles.label, { color: palette.textSecondary }]}>Záró dátum</Text>
-              <TextInput
-                value={endDate}
-                onChangeText={setEndDate}
-                placeholder="ÉÉÉÉ-HH-NN"
-                placeholderTextColor={palette.textMuted}
-                style={[
-                  styles.input,
-                  { color: palette.text, backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                ]}
-              />
-            </View>
-          </View>
+            ) : null}
 
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: palette.textSecondary }]}>Lezárás indoka *</Text>
-            <TextInput
-              value={reason}
-              onChangeText={setReason}
-              placeholder="pl. Parketta csiszolás"
-              placeholderTextColor={palette.textMuted}
-              style={[
-                styles.input,
-                { color: palette.text, backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-              ]}
-            />
-          </View>
+            {error ? <IOSBanner tone="danger" text={error} /> : null}
 
-          {affectedBookings.length > 0 && (
-            <View
-              style={[
-                styles.warningBox,
-                { backgroundColor: palette.closedBg, borderColor: palette.closedBorder },
-              ]}>
-              <Ionicons name="warning" size={20} color={palette.closedText} />
-              <Text style={[styles.warningText, { color: palette.closedText }]}>
-                Figyelem! Erre az időszakra már van {affectedBookings.length} aktív foglalás. Mentéskor a foglalások törlődnek, az érintett játékosok értesítést kapnak (pontlevonás nélkül).
-              </Text>
-            </View>
-          )}
-
-          {error && (
-            <View style={[styles.errorBanner, { backgroundColor: palette.dangerSoft }]}>
-              <Ionicons name="alert-circle" size={18} color={palette.danger} />
-              <Text style={[styles.errorText, { color: palette.danger }]}>{error}</Text>
-            </View>
-          )}
-
-          <View style={styles.actions}>
-            <Pressable onPress={onClose} style={[styles.secBtn, { borderColor: palette.border }]}>
-              <Text style={[styles.secBtnText, { color: palette.text }]}>Mégse</Text>
-            </Pressable>
-            <Pressable
-              onPress={handleSubmit}
-              disabled={submitting}
-              style={[styles.priBtn, { backgroundColor: palette.warning, opacity: submitting ? 0.6 : 1 }]}>
-              <Text style={styles.priBtnText}>
-                {submitting
+            <IOSButton
+              label={
+                submitting
                   ? 'Mentés...'
                   : affectedBookings.length > 0
                     ? 'Lezárás és értesítés'
-                    : 'Lezárás mentése'}
-              </Text>
-            </Pressable>
-          </View>
+                    : 'Lezárás mentése'
+              }
+              variant="warning"
+              loading={submitting}
+              fullWidth
+              onPress={handleSubmit}
+            />
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -164,113 +152,37 @@ export function ClosureModal({ visible, court, onClose, onClosed }: ClosureModal
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     alignItems: 'center',
-    padding: Space.lg,
   },
-  card: {
+  sheet: {
     width: '100%',
-    maxWidth: 460,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
+    maxWidth: 520,
+    maxHeight: '88%',
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+    overflow: 'hidden',
+  },
+  body: {
     padding: Space.lg,
-    gap: Space.md,
+    paddingBottom: Space.xxl,
+    gap: Space.lg,
   },
-  header: {
+  formRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-  },
-  title: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  sub: {
-    fontSize: 13,
-    marginTop: 2,
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  row2: {
-    flexDirection: 'row',
+    minHeight: 50,
+    paddingHorizontal: Space.lg,
     gap: Space.md,
   },
-  half: {
-    flex: 1,
-    gap: 6,
-  },
-  field: {
-    gap: 6,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  input: {
-    height: 44,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    paddingHorizontal: Space.md,
+  formLabel: {
+    width: 72,
     fontSize: 15,
+    fontWeight: '500',
   },
-  warningBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Space.sm,
-    padding: Space.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-  },
-  warningText: {
+  formInput: {
     flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 18,
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-    padding: Space.md,
-    borderRadius: Radius.sm,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: Space.sm,
-  },
-  secBtn: {
-    flex: 1,
-    height: 46,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  priBtn: {
-    flex: 2,
-    height: 46,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Space.md,
-  },
-  priBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
+    minHeight: 46,
   },
 });

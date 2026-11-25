@@ -13,7 +13,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Radius, Space } from '@/constants/designSystem';
+import {
+  IOSBanner,
+  IOSButton,
+  IOSGroupedCard,
+  IOSSectionHeader,
+  IOSSeparator,
+} from '@/components/ios/IOSPrimitives';
+import { IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 export default function RegisterScreen() {
@@ -76,224 +83,189 @@ export default function RegisterScreen() {
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.container}>
             <Link href="/(auth)/login" asChild>
-              <Pressable style={styles.backLink}>
-                <Ionicons name="arrow-back" size={18} color={palette.primaryText} />
-                <Text style={[styles.backText, { color: palette.primaryText }]}>
-                  Vissza a bejelentkezéshez
-                </Text>
+              <Pressable
+                accessibilityRole="link"
+                style={({ pressed }) => ({
+                  alignSelf: 'flex-start',
+                  opacity: pressed ? 0.6 : 1,
+                })}>
+                <View style={styles.backLink}>
+                  <Ionicons name="chevron-back" size={22} color={palette.primary} />
+                  <Text style={[styles.backText, { color: palette.primary }]}>Bejelentkezés</Text>
+                </View>
               </Pressable>
             </Link>
 
             {!verificationState ? (
-              <View
-                style={[
-                  styles.card,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <Text style={[styles.title, { color: palette.text }]}>Játékos regisztráció</Text>
-                <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-                  Egy e-mail-címmel és telefonszámmal csak egy fiók hozható létre. Új fiókkal 100
-                  megbízhatósági ponttal indulsz.
-                </Text>
-
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: palette.textSecondary }]}>Teljes név *</Text>
-                  <TextInput
-                    value={name}
-                    onChangeText={setName}
-                    placeholder="pl. Kiss Péter"
-                    placeholderTextColor={palette.textMuted}
-                    style={[
-                      styles.input,
-                      {
-                        color: palette.text,
-                        backgroundColor: palette.surfaceSubtle,
-                        borderColor: palette.border,
-                      },
-                    ]}
-                  />
-                </View>
-
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: palette.textSecondary }]}>E-mail-cím *</Text>
-                  <TextInput
-                    value={email}
-                    onChangeText={setEmail}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    placeholder="peter@pelda.hu"
-                    placeholderTextColor={palette.textMuted}
-                    style={[
-                      styles.input,
-                      {
-                        color: palette.text,
-                        backgroundColor: palette.surfaceSubtle,
-                        borderColor: palette.border,
-                      },
-                    ]}
-                  />
-                </View>
-
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: palette.textSecondary }]}>
-                    Telefonszám *
+              <View style={styles.sectionBlock}>
+                <View style={styles.titleBlock}>
+                  <Text style={[IOSType.largeTitle, { color: palette.text }]}>
+                    Játékos regisztráció
                   </Text>
-                  <TextInput
-                    value={phone}
-                    onChangeText={setPhone}
-                    keyboardType="phone-pad"
-                    placeholder="+36 30 123 4567"
-                    placeholderTextColor={palette.textMuted}
-                    style={[
-                      styles.input,
-                      {
-                        color: palette.text,
-                        backgroundColor: palette.surfaceSubtle,
-                        borderColor: palette.border,
-                      },
-                    ]}
-                  />
+                  <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
+                    Egy e-mail-címmel és telefonszámmal csak egy fiók hozható létre. Új fiókkal 100
+                    megbízhatósági ponttal indulsz.
+                  </Text>
                 </View>
 
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: palette.textSecondary }]}>
-                    Jelszó (min. 6 karakter) *
-                  </Text>
-                  <View
-                    style={[
-                      styles.passwordWrap,
-                      { backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                    ]}>
-                    <TextInput
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry={!showPassword}
-                      placeholder="••••••"
-                      placeholderTextColor={palette.textMuted}
-                      style={[styles.passwordInput, { color: palette.text }]}
-                    />
-                    <Pressable onPress={() => setShowPassword((v) => !v)} style={styles.eyeBtn}>
-                      <Ionicons
-                        name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                        size={20}
-                        color={palette.textMuted}
+                <View>
+                  <IOSSectionHeader title="Személyes adatok" />
+                  <IOSGroupedCard>
+                    <View style={styles.inputRow}>
+                      <Text style={[styles.rowLabel, { color: palette.text }]}>Név *</Text>
+                      <TextInput
+                        value={name}
+                        onChangeText={setName}
+                        autoComplete="name"
+                        placeholder="pl. Kiss Péter"
+                        placeholderTextColor={palette.textMuted}
+                        accessibilityLabel="Teljes név"
+                        style={[styles.rowInput, { color: palette.text }]}
                       />
-                    </Pressable>
-                  </View>
+                    </View>
+
+                    <IOSSeparator inset={Space.lg} />
+
+                    <View style={styles.inputRow}>
+                      <Text style={[styles.rowLabel, { color: palette.text }]}>E-mail *</Text>
+                      <TextInput
+                        value={email}
+                        onChangeText={setEmail}
+                        autoCapitalize="none"
+                        autoComplete="email"
+                        keyboardType="email-address"
+                        placeholder="peter@pelda.hu"
+                        placeholderTextColor={palette.textMuted}
+                        accessibilityLabel="E-mail-cím"
+                        style={[styles.rowInput, { color: palette.text }]}
+                      />
+                    </View>
+
+                    <IOSSeparator inset={Space.lg} />
+
+                    <View style={styles.inputRow}>
+                      <Text style={[styles.rowLabel, { color: palette.text }]}>Telefon *</Text>
+                      <TextInput
+                        value={phone}
+                        onChangeText={setPhone}
+                        autoComplete="tel"
+                        keyboardType="phone-pad"
+                        placeholder="+36 30 123 4567"
+                        placeholderTextColor={palette.textMuted}
+                        accessibilityLabel="Telefonszám"
+                        style={[styles.rowInput, { color: palette.text }]}
+                      />
+                    </View>
+
+                    <IOSSeparator inset={Space.lg} />
+
+                    <View style={styles.inputRow}>
+                      <Text style={[styles.rowLabel, { color: palette.text }]}>Jelszó *</Text>
+                      <TextInput
+                        value={password}
+                        onChangeText={setPassword}
+                        secureTextEntry={!showPassword}
+                        placeholder="Min. 6 karakter"
+                        placeholderTextColor={palette.textMuted}
+                        accessibilityLabel="Jelszó"
+                        style={[styles.rowInput, { color: palette.text }]}
+                      />
+                      <Pressable
+                        onPress={() => setShowPassword((v) => !v)}
+                        accessibilityRole="button"
+                        accessibilityLabel={showPassword ? 'Jelszó elrejtése' : 'Jelszó mutatása'}
+                        hitSlop={6}
+                        style={styles.eyeBtn}>
+                        <Ionicons
+                          name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                          size={20}
+                          color={palette.textMuted}
+                        />
+                      </Pressable>
+                    </View>
+                  </IOSGroupedCard>
                 </View>
 
-                {error && (
-                  <View style={[styles.errorBanner, { backgroundColor: palette.dangerSoft }]}>
-                    <Ionicons name="alert-circle" size={18} color={palette.danger} />
-                    <Text style={[styles.errorText, { color: palette.danger }]}>{error}</Text>
-                  </View>
-                )}
+                {error ? <IOSBanner tone="danger" text={error} /> : null}
 
-                <Pressable
+                <IOSButton
+                  label={submitting ? 'Regisztráció...' : 'Regisztráció és megerősítés'}
+                  loading={submitting}
+                  fullWidth
                   onPress={handleRegister}
-                  disabled={submitting}
-                  style={({ pressed }) => [
-                    styles.primaryBtn,
-                    {
-                      backgroundColor: palette.primary,
-                      opacity: submitting ? 0.6 : pressed ? 0.85 : 1,
-                    },
-                  ]}>
-                  <Text style={[styles.primaryBtnText, { color: palette.onPrimary }]}>
-                    {submitting ? 'Regisztráció...' : 'Regisztráció és megerősítés'}
-                  </Text>
-                </Pressable>
+                />
               </View>
             ) : (
-              <View
-                style={[
-                  styles.card,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}>
-                <View style={[styles.mailBadge, { backgroundColor: palette.primarySoft }]}>
-                  <Ionicons name="mail-unread-outline" size={28} color={palette.primaryText} />
-                </View>
-                <Text style={[styles.title, { color: palette.text }]}>E-mail megerősítés</Text>
-                <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-                  A fiók csak az e-mailben kapott megerősítés után válik aktívvá. Elküldtük a
-                  megerősítő levelet a(z) <Text style={{ fontWeight: '700' }}>{verificationState.email}</Text> címre.
-                </Text>
+              <View style={styles.sectionBlock}>
+                <IOSGroupedCard style={styles.verifyCard}>
+                  <View style={[styles.mailBadge, { backgroundColor: palette.primarySoft }]}>
+                    <Ionicons name="mail-unread" size={28} color={palette.primary} />
+                  </View>
+                  <Text style={[IOSType.title2, { color: palette.text }]}>E-mail megerősítés</Text>
+                  <Text style={[IOSType.subhead, { color: palette.textSecondary }]}>
+                    A fiók csak az e-mailben kapott megerősítés után válik aktívvá. Elküldtük a
+                    megerősítő levelet a(z){' '}
+                    <Text style={{ fontWeight: '700', color: palette.text }}>
+                      {verificationState.email}
+                    </Text>{' '}
+                    címre.
+                  </Text>
 
-                {verificationState.expectedCode ? (
-                  <View
-                    style={[
-                      styles.simMailBox,
-                      { backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                    ]}>
-                    <Text style={[styles.simMailLabel, { color: palette.textMuted }]}>
-                      SZIMULÁLT E-MAIL MEGERŐSÍTŐ LINK / KÓD (HELYI DEMÓ)
-                    </Text>
-                    <Text style={[styles.simMailCode, { color: palette.primaryText }]}>
-                      {verificationState.expectedCode}
-                    </Text>
-                    <Pressable
-                      onPress={() => handleVerify(verificationState.expectedCode ?? '')}
-                      disabled={submitting}
-                      style={[styles.simLinkBtn, { backgroundColor: palette.primarySoft }]}>
-                      <Ionicons name="checkmark-done" size={16} color={palette.primaryText} />
-                      <Text style={[styles.simLinkText, { color: palette.primaryText }]}>
-                        Megerősítő link megnyitása (1 kattintás)
+                  {verificationState.expectedCode ? (
+                    <View
+                      style={[
+                        styles.simMailBox,
+                        { backgroundColor: palette.surfaceSubtle },
+                      ]}>
+                      <Text style={[IOSType.sectionHeader, { color: palette.textMuted }]}>
+                        Szimulált megerősítő kód (Helyi demó)
                       </Text>
-                    </Pressable>
-                  </View>
-                ) : (
-                  <View
-                    style={[
-                      styles.simMailBox,
-                      { backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-                    ]}>
-                    <Text style={[styles.simMailLabel, { color: palette.textMuted }]}>
-                      {backendMode === 'supabase'
-                        ? 'Kattints a Supabase által küldött e-mailben lévő linkre, vagy írd be az e-mailben kapott kódot:'
-                        : 'Add meg a megerősítő kódot:'}
+                      <Text style={[styles.simMailCode, IOSType.tabular, { color: palette.primary }]}>
+                        {verificationState.expectedCode}
+                      </Text>
+                      <IOSButton
+                        label="Megerősítő link megnyitása"
+                        icon="checkmark-done"
+                        variant="tinted"
+                        compact
+                        loading={submitting}
+                        onPress={() => handleVerify(verificationState.expectedCode ?? '')}
+                      />
+                    </View>
+                  ) : (
+                    <IOSBanner
+                      tone="info"
+                      text={
+                        backendMode === 'supabase'
+                          ? 'Kattints a Supabase által küldött e-mailben lévő linkre, vagy írd be az e-mailben kapott kódot:'
+                          : 'Add meg az e-mailben kapott megerősítő kódot:'
+                      }
+                    />
+                  )}
+
+                  <View style={[styles.codeField, { backgroundColor: palette.surfaceSubtle }]}>
+                    <Text style={[IOSType.caption, { color: palette.textMuted }]}>
+                      6 jegyű megerősítő kód
                     </Text>
+                    <TextInput
+                      value={codeInput}
+                      onChangeText={setCodeInput}
+                      keyboardType="number-pad"
+                      placeholder="123456"
+                      placeholderTextColor={palette.textMuted}
+                      style={[styles.codeInput, IOSType.tabular, { color: palette.text }]}
+                    />
                   </View>
-                )}
 
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: palette.textSecondary }]}>
-                    6 jegyű megerősítő kód:
-                  </Text>
-                  <TextInput
-                    value={codeInput}
-                    onChangeText={setCodeInput}
-                    keyboardType="number-pad"
-                    placeholder="123456"
-                    placeholderTextColor={palette.textMuted}
-                    style={[
-                      styles.input,
-                      {
-                        color: palette.text,
-                        backgroundColor: palette.surfaceSubtle,
-                        borderColor: palette.border,
-                      },
-                    ]}
+                  {error ? <IOSBanner tone="danger" text={error} /> : null}
+
+                  <IOSButton
+                    label={submitting ? 'Ellenőrzés...' : 'Fiók aktiválása'}
+                    loading={submitting}
+                    fullWidth
+                    onPress={() => handleVerify(codeInput)}
                   />
-                </View>
-
-                {error && (
-                  <View style={[styles.errorBanner, { backgroundColor: palette.dangerSoft }]}>
-                    <Ionicons name="alert-circle" size={18} color={palette.danger} />
-                    <Text style={[styles.errorText, { color: palette.danger }]}>{error}</Text>
-                  </View>
-                )}
-
-                <Pressable
-                  onPress={() => handleVerify(codeInput)}
-                  disabled={submitting}
-                  style={[
-                    styles.primaryBtn,
-                    { backgroundColor: palette.primary, opacity: submitting ? 0.6 : 1 },
-                  ]}>
-                  <Text style={[styles.primaryBtnText, { color: palette.onPrimary }]}>
-                    {submitting ? 'Ellenőrzés...' : 'Fiók aktiválása'}
-                  </Text>
-                </Pressable>
+                </IOSGroupedCard>
               </View>
             )}
           </View>
@@ -311,98 +283,65 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scroll: {
-    padding: Space.lg,
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.sm,
     paddingBottom: Space.xxl,
     alignItems: 'center',
   },
   container: {
     width: '100%',
-    maxWidth: 480,
+    maxWidth: 440,
     gap: Space.md,
   },
   backLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.xs,
-    paddingVertical: Space.xs,
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    marginLeft: -6,
+    gap: 2,
   },
   backText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '500',
   },
-  card: {
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    padding: Space.lg,
-    gap: Space.md,
+  sectionBlock: {
+    gap: Space.lg,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  subtitle: {
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  field: {
+  titleBlock: {
     gap: 6,
   },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  input: {
-    height: 46,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    paddingHorizontal: Space.md,
-    fontSize: 15,
-  },
-  passwordWrap: {
-    height: 46,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
+  inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: Space.md,
+    minHeight: 50,
+    paddingHorizontal: Space.lg,
+    gap: Space.md,
   },
-  passwordInput: {
-    flex: 1,
+  rowLabel: {
+    width: 78,
     fontSize: 15,
-    height: '100%',
+    fontWeight: '500',
+  },
+  rowInput: {
+    flex: 1,
+    fontSize: 16,
+    minHeight: 46,
   },
   eyeBtn: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: -10,
   },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-    padding: Space.md,
-    borderRadius: Radius.sm,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  primaryBtn: {
-    height: 48,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
+  verifyCard: {
+    padding: Space.xl,
+    gap: Space.md,
   },
   mailBadge: {
-    width: 52,
-    height: 52,
+    width: 56,
+    height: 56,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -410,30 +349,23 @@ const styles = StyleSheet.create({
   simMailBox: {
     padding: Space.md,
     borderRadius: Radius.md,
-    borderWidth: 1,
     alignItems: 'center',
     gap: Space.sm,
-  },
-  simMailLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
   },
   simMailCode: {
     fontSize: 28,
     fontWeight: '800',
     letterSpacing: 6,
   },
-  simLinkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.xs,
+  codeField: {
     paddingHorizontal: Space.md,
     paddingVertical: 10,
-    borderRadius: Radius.sm,
+    borderRadius: Radius.md,
+    gap: 2,
   },
-  simLinkText: {
-    fontSize: 13,
-    fontWeight: '700',
+  codeInput: {
+    fontSize: 18,
+    fontWeight: '600',
+    minHeight: 34,
   },
 });

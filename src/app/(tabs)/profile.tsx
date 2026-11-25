@@ -2,7 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
+import {
+  IOSBanner,
+  IOSButton,
+  IOSGroupedCard,
+  IOSSectionHeader,
+  IOSSeparator,
+} from '@/components/ios/IOSPrimitives';
+import { IOSType, Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { checkUserBookingLimit } from '@/utils/bookingRules';
 
@@ -24,31 +31,29 @@ export default function ProfileScreen() {
   const scorePct = Math.max(0, Math.min(100, currentUser.reliabilityPoints));
   const isRestricted = currentUser.role === 'player' && currentUser.reliabilityPoints < 50;
 
+  const initials = currentUser.name
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: palette.canvas }]}
       contentContainerStyle={styles.scrollContent}>
       <View style={styles.container}>
-        {/* User Summary */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: palette.surface, borderColor: palette.border },
-          ]}>
+        <Text style={[IOSType.largeTitle, { color: palette.text }]}>Profil</Text>
+
+        {/* Apple ID-style User Summary */}
+        <IOSGroupedCard style={styles.card}>
           <View style={styles.userRow}>
             <View style={[styles.avatar, { backgroundColor: palette.primarySoft }]}>
-              <Text style={[styles.avatarText, { color: palette.primaryText }]}>
-                {currentUser.name
-                  .split(' ')
-                  .map((p) => p[0])
-                  .join('')
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </Text>
+              <Text style={[styles.avatarText, { color: palette.primaryText }]}>{initials}</Text>
             </View>
             <View style={styles.userInfo}>
-              <Text style={[styles.userName, { color: palette.text }]}>{currentUser.name}</Text>
-              <Text style={[styles.userMeta, { color: palette.textSecondary }]}>
+              <Text style={[IOSType.title3, { color: palette.text }]}>{currentUser.name}</Text>
+              <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
                 {currentUser.email} • {currentUser.phone}
               </Text>
               <View style={styles.badgesRow}>
@@ -66,204 +71,186 @@ export default function ProfileScreen() {
               </View>
             </View>
           </View>
-        </View>
+        </IOSGroupedCard>
 
-        {/* Reliability Score Card (US-01) */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: palette.surface, borderColor: palette.border },
-          ]}>
-          <View style={styles.scoreHeader}>
-            <View>
-              <Text style={[styles.cardTitle, { color: palette.text }]}>
-                Megbízhatósági pontszám
-              </Text>
-              <Text style={[styles.scoreSub, { color: palette.textMuted }]}>
-                Új játékos 100 ponttal indul • max. 100 pont
+        {/* Apple Health-style Reliability Score Card (US-01) */}
+        <View>
+          <IOSSectionHeader title="Megbízhatóság" />
+          <IOSGroupedCard style={styles.card}>
+            <View style={styles.scoreHeader}>
+              <View style={styles.scoreTitleWrap}>
+                <Text style={[IOSType.headline, { color: palette.text }]}>
+                  Megbízhatósági pontszám
+                </Text>
+                <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
+                  Új játékos 100 ponttal indul • max. 100 pont
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.scoreBig,
+                  IOSType.tabular,
+                  { color: isRestricted ? palette.closedText : palette.primaryText },
+                ]}>
+                {currentUser.reliabilityPoints}
+                <Text style={[styles.scoreMax, { color: palette.textMuted }]}> / 100</Text>
               </Text>
             </View>
-            <Text
-              style={[
-                styles.scoreBig,
-                { color: isRestricted ? palette.warning : palette.primaryText },
-              ]}>
-              {currentUser.reliabilityPoints}
-              <Text style={[styles.scoreMax, { color: palette.textMuted }]}> / 100</Text>
-            </Text>
-          </View>
 
-          <View style={[styles.progressTrack, { backgroundColor: palette.surfaceSubtle }]}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${scorePct}%`,
-                  backgroundColor: isRestricted ? palette.warning : palette.primary,
-                },
-              ]}
-            />
-          </View>
+            <View style={[styles.progressTrack, { backgroundColor: palette.surfaceSubtle }]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${scorePct}%`,
+                    backgroundColor: isRestricted ? palette.warning : palette.success,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.thresholdMark,
+                  { backgroundColor: palette.surface },
+                ]}
+              />
+            </View>
 
-          <View
-            style={[
-              styles.ruleNote,
-              {
-                backgroundColor: isRestricted ? palette.warningSoft : palette.freeBg,
-                borderColor: isRestricted ? palette.closedBorder : palette.freeBorder,
-              },
-            ]}>
-            <Ionicons
-              name={isRestricted ? 'alert-circle-outline' : 'shield-checkmark-outline'}
-              size={18}
-              color={isRestricted ? palette.closedText : palette.freeText}
+            <IOSBanner
+              tone={isRestricted ? 'warning' : 'success'}
+              icon={isRestricted ? 'alert-circle-outline' : 'shield-checkmark-outline'}
+              text={
+                isRestricted
+                  ? `50 pont alatt vagy: egyszerre legfeljebb 1 aktív foglalásod lehet (aktív: ${limitCheck.activeCount}/1).`
+                  : 'Korlátozás nélküli foglalási státusz (50 pont felett).'
+              }
             />
-            <Text
-              style={[
-                styles.ruleText,
-                { color: isRestricted ? palette.closedText : palette.freeText },
-              ]}>
-              {isRestricted
-                ? `50 pont alatt vagy: egyszerre legfeljebb 1 aktív foglalásod lehet (aktív: ${limitCheck.activeCount}/1).`
-                : 'Korlátozás nélküli foglalási státusz (50 pont felett).'}
-            </Text>
-          </View>
+          </IOSGroupedCard>
         </View>
 
         {/* Point History (US-01) */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: palette.surface, borderColor: palette.border },
-          ]}>
-          <Text style={[styles.cardTitle, { color: palette.text }]}>
-            Pontváltozások listája
-          </Text>
-          {currentUser.pointHistory.length === 0 ? (
-            <Text style={[styles.emptyText, { color: palette.textMuted }]}>
-              Még nincs rögzített pontváltozás.
-            </Text>
-          ) : (
-            <View style={styles.historyList}>
-              {currentUser.pointHistory.map((ev) => {
+        <View>
+          <IOSSectionHeader
+            title="Pontváltozások listája"
+            rightLabel={`${currentUser.pointHistory.length} bejegyzés`}
+          />
+          <IOSGroupedCard>
+            {currentUser.pointHistory.length === 0 ? (
+              <View style={styles.emptyHistory}>
+                <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
+                  Még nincs rögzített pontváltozás.
+                </Text>
+              </View>
+            ) : (
+              currentUser.pointHistory.map((ev, idx) => {
                 const isPos = ev.delta >= 0;
                 return (
-                  <View
-                    key={ev.id}
-                    style={[styles.historyRow, { borderBottomColor: palette.border }]}>
-                    <View style={styles.historyLeft}>
-                      <Text style={[styles.historyReason, { color: palette.text }]}>
-                        {ev.reason}
-                      </Text>
-                      <Text style={[styles.historyDate, { color: palette.textMuted }]}>
-                        {new Date(ev.createdAt).toLocaleDateString('hu-HU')}
+                  <React.Fragment key={ev.id}>
+                    {idx > 0 ? <IOSSeparator inset={60} /> : null}
+                    <View style={styles.historyRow}>
+                      <View
+                        style={[
+                          styles.historyIconCircle,
+                          { backgroundColor: isPos ? palette.freeBg : palette.dangerSoft },
+                        ]}>
+                        <Ionicons
+                          name={isPos ? 'arrow-up' : 'arrow-down'}
+                          size={15}
+                          color={isPos ? palette.freeText : palette.dangerText}
+                        />
+                      </View>
+                      <View style={styles.historyLeft}>
+                        <Text style={[IOSType.callout, { color: palette.text }]}>{ev.reason}</Text>
+                        <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textMuted }]}>
+                          {new Date(ev.createdAt).toLocaleDateString('hu-HU')}
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.historyDelta,
+                          IOSType.tabular,
+                          { color: isPos ? palette.freeText : palette.dangerText },
+                        ]}>
+                        {isPos ? `+${ev.delta}` : ev.delta} pt
                       </Text>
                     </View>
-                    <Text
-                      style={[
-                        styles.historyDelta,
-                        { color: isPos ? palette.freeText : palette.danger },
-                      ]}>
-                      {isPos ? `+${ev.delta}` : ev.delta} pt
-                    </Text>
-                  </View>
+                  </React.Fragment>
                 );
-              })}
-            </View>
-          )}
+              })
+            )}
+          </IOSGroupedCard>
         </View>
 
         {/* Backend Mode + Demo Switcher + Logout */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: palette.surface, borderColor: palette.border },
-          ]}>
-          <View style={styles.scoreHeader}>
-            <Text style={[styles.cardTitle, { color: palette.text }]}>
-              {backendMode === 'supabase' ? 'Supabase kapcsolat' : 'Fiók váltása (Helyi demó)'}
-            </Text>
-            <View
-              style={[
-                styles.badge,
-                {
-                  backgroundColor:
-                    backendMode === 'supabase' ? palette.freeBg : palette.surfaceSubtle,
-                },
-              ]}>
-              <Text
-                style={[
-                  styles.badgeText,
-                  {
-                    color:
-                      backendMode === 'supabase' ? palette.freeText : palette.textSecondary,
-                  },
-                ]}>
-                {backendMode === 'supabase' ? 'Élő Supabase' : 'Helyi tároló'}
-              </Text>
-            </View>
-          </View>
-
-          {backendMode === 'local' && (
-            <View style={styles.switcherList}>
-              {state.users
+        <View style={styles.accountSection}>
+          <IOSSectionHeader
+            title={backendMode === 'supabase' ? 'Kapcsolat és fiók' : 'Fiók váltása (Helyi demó)'}
+            rightLabel={backendMode === 'supabase' ? 'Élő Supabase' : 'Helyi tároló'}
+          />
+          <IOSGroupedCard>
+            {backendMode === 'local' ? (
+              state.users
                 .filter((u) => u.emailVerified)
-                .map((u) => {
+                .map((u, idx) => {
                   const active = u.id === currentUser.id;
                   return (
-                    <Pressable
-                      key={u.id}
-                      onPress={() => quickLoginDemo(u.id)}
-                      style={[
-                        styles.switchBtn,
-                        {
-                          backgroundColor: active ? palette.primarySoft : palette.surfaceSubtle,
-                          borderColor: active ? palette.primary : palette.border,
-                        },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.switchName,
-                          { color: active ? palette.primaryText : palette.text },
+                    <React.Fragment key={u.id}>
+                      {idx > 0 ? <IOSSeparator inset={Space.lg} /> : null}
+                      <Pressable
+                        onPress={() => quickLoginDemo(u.id)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          styles.switchRow,
+                          { opacity: pressed ? 0.65 : 1 },
                         ]}>
-                        {u.name} ({ROLE_LABELS[u.role]}
-                        {u.role === 'player' ? `, ${u.reliabilityPoints} pt` : ''})
-                      </Text>
-                      {active && (
-                        <Ionicons name="checkmark-circle" size={18} color={palette.primaryText} />
-                      )}
-                    </Pressable>
+                        <View style={styles.switchInfo}>
+                          <Text style={[IOSType.callout, { color: palette.text }]}>{u.name}</Text>
+                          <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
+                            {ROLE_LABELS[u.role]}
+                            {u.role === 'player' ? ` • ${u.reliabilityPoints} pt` : ''}
+                          </Text>
+                        </View>
+                        {active ? (
+                          <Ionicons name="checkmark" size={20} color={palette.primary} />
+                        ) : null}
+                      </Pressable>
+                    </React.Fragment>
                   );
-                })}
-            </View>
-          )}
+                })
+            ) : (
+              <View style={styles.supabaseStatusRow}>
+                <View style={[styles.statusDot, { backgroundColor: palette.freeDot }]} />
+                <Text style={[IOSType.callout, { color: palette.text }]}>
+                  Élő Supabase kapcsolat aktív
+                </Text>
+              </View>
+            )}
+          </IOSGroupedCard>
 
           <View style={styles.footerActions}>
             {backendMode === 'supabase' ? (
-              <Pressable
+              <IOSButton
+                label="Adatok szinkronizálása"
+                icon="sync-outline"
+                variant="secondary"
+                style={styles.flexBtn}
                 onPress={refreshSupabaseData}
-                style={[styles.secondaryBtn, { borderColor: palette.border }]}>
-                <Ionicons name="sync-outline" size={16} color={palette.text} />
-                <Text style={[styles.secondaryBtnText, { color: palette.text }]}>
-                  Adatok szinkronizálása
-                </Text>
-              </Pressable>
+              />
             ) : (
-              <Pressable
+              <IOSButton
+                label="Demó adatok alaphelyzetbe"
+                icon="refresh-outline"
+                variant="secondary"
+                style={styles.flexBtn}
                 onPress={resetDemoData}
-                style={[styles.secondaryBtn, { borderColor: palette.border }]}>
-                <Ionicons name="refresh-outline" size={16} color={palette.text} />
-                <Text style={[styles.secondaryBtnText, { color: palette.text }]}>
-                  Demó adatok alaphelyzetbe
-                </Text>
-              </Pressable>
+              />
             )}
-            <Pressable
+            <IOSButton
+              label="Kijelentkezés"
+              icon="log-out-outline"
+              variant="destructive"
+              style={styles.flexBtn}
               onPress={logout}
-              style={[styles.logoutBtn, { backgroundColor: palette.dangerSoft }]}>
-              <Ionicons name="log-out-outline" size={16} color={palette.danger} />
-              <Text style={[styles.logoutText, { color: palette.danger }]}>Kijelentkezés</Text>
-            </Pressable>
+            />
           </View>
         </View>
       </View>
@@ -280,15 +267,13 @@ const styles = StyleSheet.create({
     paddingBottom: Space.xxl,
   },
   container: {
-    maxWidth: 960,
+    maxWidth: 920,
     width: '100%',
     alignSelf: 'center',
-    gap: Space.lg,
+    gap: Space.xl,
   },
   card: {
     padding: Space.lg,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
     gap: Space.md,
   },
   userRow: {
@@ -297,26 +282,19 @@ const styles = StyleSheet.create({
     gap: Space.md,
   },
   avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: Radius.full,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontSize: 21,
+    fontWeight: '700',
   },
   userInfo: {
     flex: 1,
     gap: 4,
-  },
-  userName: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  userMeta: {
-    fontSize: 13,
   },
   badgesRow: {
     flexDirection: 'row',
@@ -328,13 +306,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: Radius.full,
   },
   badgeText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   scoreHeader: {
     flexDirection: 'row',
@@ -342,123 +320,97 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: Space.sm,
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  scoreSub: {
-    fontSize: 12,
-    marginTop: 2,
+  scoreTitleWrap: {
+    flex: 1,
+    gap: 2,
   },
   scoreBig: {
-    fontSize: 26,
-    fontWeight: '800',
+    fontSize: 34,
+    fontWeight: '700',
+    letterSpacing: -0.8,
   },
   scoreMax: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '500',
   },
   progressTrack: {
-    height: 10,
-    borderRadius: Radius.full,
+    height: 8,
+    borderRadius: 4,
     overflow: 'hidden',
+    position: 'relative',
   },
   progressFill: {
     height: '100%',
-    borderRadius: Radius.full,
+    borderRadius: 4,
   },
-  ruleNote: {
-    flexDirection: 'row',
+  thresholdMark: {
+    position: 'absolute',
+    left: '50%',
+    top: 0,
+    bottom: 0,
+    width: 2,
+    opacity: 0.7,
+  },
+  emptyHistory: {
+    padding: Space.lg,
     alignItems: 'center',
-    gap: Space.sm,
-    padding: Space.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-  },
-  ruleText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 18,
-  },
-  emptyText: {
-    fontSize: 13,
-  },
-  historyList: {
-    gap: Space.xs,
   },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    paddingHorizontal: Space.lg,
+    paddingVertical: 12,
     gap: Space.md,
-    paddingVertical: Space.sm,
-    borderBottomWidth: 1,
+  },
+  historyIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   historyLeft: {
     flex: 1,
     gap: 2,
   },
-  historyReason: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  historyDate: {
-    fontSize: 11,
-  },
   historyDelta: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
   },
-  switcherList: {
-    gap: Space.xs,
+  accountSection: {
+    gap: Space.md,
   },
-  switchBtn: {
+  switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Space.md,
+    paddingHorizontal: Space.lg,
     paddingVertical: 12,
-    borderRadius: Radius.md,
-    borderWidth: 1,
+    minHeight: 54,
+    gap: Space.md,
   },
-  switchName: {
-    fontSize: 13,
-    fontWeight: '700',
+  switchInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  supabaseStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Space.lg,
+    gap: Space.sm,
+  },
+  statusDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
   footerActions: {
     flexDirection: 'row',
-    gap: Space.sm,
     flexWrap: 'wrap',
-    marginTop: Space.xs,
+    gap: Space.sm,
   },
-  secondaryBtn: {
+  flexBtn: {
     flex: 1,
     minWidth: 180,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 44,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-  },
-  secondaryBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  logoutBtn: {
-    flex: 1,
-    minWidth: 140,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 44,
-    borderRadius: Radius.md,
-  },
-  logoutText: {
-    fontSize: 13,
-    fontWeight: '700',
   },
 });

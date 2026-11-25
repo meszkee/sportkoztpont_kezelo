@@ -1,9 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import {
+  IOSBanner,
+  IOSButton,
+  IOSGroupedCard,
+  IOSSegmentedControl,
+  IOSSeparator,
+} from '@/components/ios/IOSPrimitives';
 import { SportIcon } from '@/components/SportIcon';
-import { Radius, Space } from '@/constants/designSystem';
+import { IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Booking } from '@/types/domain';
 import {
@@ -18,6 +25,7 @@ export default function BookingsScreen() {
   const { palette } = useAppPalette();
   const { state, currentUser, cancelBooking } = useAppStore();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [segment, setSegment] = useState<'active' | 'history'>('active');
 
   const isReceptionist = currentUser?.role === 'receptionist';
   const todayKey = toDateKey(new Date());
@@ -76,7 +84,7 @@ export default function BookingsScreen() {
     const isUpcoming = getBookingStartDate(booking).getTime() >= Date.now() - 60 * 60 * 1000;
     const perPerson = Math.round(booking.totalPrice / Math.max(1, booking.participantsCount));
 
-    let statusText = 'Aktív foglalás';
+    let statusText = 'Aktív';
     let statusBg: string = palette.freeBg;
     let statusFg: string = palette.freeText;
 
@@ -85,88 +93,104 @@ export default function BookingsScreen() {
       statusBg = palette.bookedBg;
       statusFg = palette.bookedText;
     } else if (booking.status === 'cancelled_by_closure') {
-      statusText = 'Törölve (pályalezárás)';
+      statusText = 'Pályalezárás';
       statusBg = palette.closedBg;
       statusFg = palette.closedText;
     }
 
     return (
-      <View
-        key={booking.id}
-        style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <IOSGroupedCard key={booking.id} style={styles.card}>
         <View style={styles.cardTop}>
           <View style={styles.courtRow}>
-            {court && <SportIcon sport={court.sport} size={18} color={palette.primaryText} />}
-            <Text style={[styles.courtName, { color: palette.text }]}>
-              {court?.name ?? 'Törölt pálya'}
-            </Text>
+            <View style={[styles.iconBox, { backgroundColor: palette.primarySoft }]}>
+              {court ? (
+                <SportIcon sport={court.sport} size={18} color={palette.primary} />
+              ) : (
+                <Ionicons name="help-circle-outline" size={18} color={palette.textMuted} />
+              )}
+            </View>
+            <View style={styles.courtTitleWrap}>
+              <Text style={[IOSType.headline, { color: palette.text }]} numberOfLines={1}>
+                {court?.name ?? 'Törölt pálya'}
+              </Text>
+              <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
+                {booking.date} • {formatHourRange(booking.hour)}
+              </Text>
+            </View>
           </View>
           <View style={[styles.statusBadge, { backgroundColor: statusBg }]}>
             <Text style={[styles.statusText, { color: statusFg }]}>{statusText}</Text>
           </View>
         </View>
 
-        <View style={styles.metaRow}>
-          <Ionicons name="calendar-outline" size={15} color={palette.textMuted} />
-          <Text style={[styles.metaText, { color: palette.textSecondary }]}>
-            {booking.date} • {formatHourRange(booking.hour)}
-          </Text>
-        </View>
+        <IOSSeparator inset={Space.lg} />
 
-        {isReceptionist && (
-          <View style={styles.metaRow}>
-            <Ionicons name="person-outline" size={15} color={palette.textMuted} />
-            <Text style={[styles.metaText, { color: palette.textSecondary }]}>
-              Foglaló: {booking.userName}
-            </Text>
-          </View>
-        )}
-
-        <View
-          style={[
-            styles.priceRow,
-            { backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
-          ]}>
-          <View>
-            <Text style={[styles.priceMain, { color: palette.text }]}>
-              {formatCurrency(booking.totalPrice)} ({booking.participantsCount} fő • ~
-              {formatCurrency(perPerson)}/fő)
-            </Text>
-            <Text style={[styles.payHint, { color: palette.primaryText }]}>
-              Fizetés a helyszínen
-            </Text>
-          </View>
-        </View>
-
-        {booking.status === 'active' && isUpcoming && !isReceptionist && (
-          <View style={styles.cardActions}>
-            <Text style={[styles.cancelHint, { color: free ? palette.freeText : palette.warning }]}>
-              {free
-                ? 'Ingyenes lemondás (24 órán kívül)'
-                : '24 órán belül: lemondás −10 pont'}
-            </Text>
-            <Pressable
-              onPress={() => requestCancel(booking)}
-              style={({ pressed }) => [
-                styles.cancelBtn,
-                {
-                  borderColor: free ? palette.borderStrong : palette.danger,
-                  opacity: pressed ? 0.75 : 1,
-                },
-              ]}>
-              <Text
-                style={[
-                  styles.cancelBtnText,
-                  { color: free ? palette.text : palette.danger },
-                ]}>
-                Lemondás
+        <View style={styles.cardDetails}>
+          {isReceptionist ? (
+            <View style={styles.metaRow}>
+              <Ionicons name="person-outline" size={15} color={palette.textMuted} />
+              <Text style={[IOSType.subhead, { color: palette.textSecondary }]}>
+                Foglaló: <Text style={{ fontWeight: '600', color: palette.text }}>{booking.userName}</Text>
               </Text>
-            </Pressable>
+            </View>
+          ) : null}
+
+          <View style={styles.priceBlock}>
+            <View style={styles.priceLeft}>
+              <Text style={[styles.priceMain, IOSType.tabular, { color: palette.text }]}>
+                {formatCurrency(booking.totalPrice)}
+              </Text>
+              <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
+                {booking.participantsCount} fő • ~{formatCurrency(perPerson)}/fő
+              </Text>
+            </View>
+            <View style={[styles.cashPill, { backgroundColor: palette.primarySoft }]}>
+              <Ionicons name="cash-outline" size={14} color={palette.primaryText} />
+              <Text style={[styles.cashPillText, { color: palette.primaryText }]}>
+                Fizetés a helyszínen
+              </Text>
+            </View>
           </View>
-        )}
-      </View>
+        </View>
+
+        {booking.status === 'active' && isUpcoming && !isReceptionist ? (
+          <>
+            <IOSSeparator inset={Space.lg} />
+            <View style={styles.cardActions}>
+              <View style={styles.cancelHintRow}>
+                <Ionicons
+                  name={free ? 'checkmark-circle-outline' : 'warning-outline'}
+                  size={15}
+                  color={free ? palette.freeText : palette.closedText}
+                />
+                <Text
+                  style={[
+                    styles.cancelHint,
+                    { color: free ? palette.freeText : palette.closedText },
+                  ]}>
+                  {free
+                    ? 'Díjmentes lemondás (24 órán kívül)'
+                    : '24 órán belül: lemondás −10 pont'}
+                </Text>
+              </View>
+              <IOSButton
+                label="Lemondás"
+                compact
+                variant={free ? 'secondary' : 'destructive'}
+                onPress={() => requestCancel(booking)}
+              />
+            </View>
+          </>
+        ) : null}
+      </IOSGroupedCard>
     );
   };
+
+  const visibleList = isReceptionist
+    ? activeBookings
+    : segment === 'active'
+      ? activeBookings
+      : pastOrCancelled;
 
   return (
     <ScrollView
@@ -174,48 +198,47 @@ export default function BookingsScreen() {
       contentContainerStyle={styles.scrollContent}>
       <View style={styles.container}>
         <View style={styles.headerRow}>
-          <Text style={[styles.pageTitle, { color: palette.text }]}>
-            {isReceptionist ? 'Sportközpont foglalások (Napi áttekintő)' : 'Foglalásaim'}
+          <Text style={[IOSType.largeTitle, { color: palette.text }]}>
+            {isReceptionist ? 'Napi nézet' : 'Foglalásaim'}
           </Text>
-          {isReceptionist && (
-            <Text style={[styles.subHint, { color: palette.textMuted }]}>
-              Az élő GPS jelenlét és telefonos rögzítés a Sprint 2–3-ban érkezik.
+          {isReceptionist ? (
+            <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
+              Sportközpont foglalások • Az élő GPS jelenlét és telefonos rögzítés a Sprint 2–3-ban érkezik.
             </Text>
-          )}
+          ) : null}
         </View>
 
-        {feedback && (
-          <View style={[styles.feedbackBanner, { backgroundColor: palette.primarySoft }]}>
-            <Ionicons name="information-circle" size={18} color={palette.primaryText} />
-            <Text style={[styles.feedbackText, { color: palette.primaryText }]}>{feedback}</Text>
-          </View>
-        )}
+        {feedback ? <IOSBanner tone="info" text={feedback} /> : null}
 
-        {activeBookings.length === 0 ? (
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}>
-            <Ionicons name="calendar-clear-outline" size={36} color={palette.textMuted} />
-            <Text style={[styles.emptyTitle, { color: palette.text }]}>
-              Nincs aktív foglalás
+        {!isReceptionist ? (
+          <IOSSegmentedControl
+            value={segment}
+            onChange={setSegment}
+            options={[
+              { value: 'active', label: `Aktív (${activeBookings.length})` },
+              { value: 'history', label: `Előzmények (${pastOrCancelled.length})` },
+            ]}
+          />
+        ) : null}
+
+        {visibleList.length === 0 ? (
+          <IOSGroupedCard style={styles.emptyCard}>
+            <View style={[styles.emptyIconCircle, { backgroundColor: palette.surfaceSubtle }]}>
+              <Ionicons name="calendar-clear-outline" size={28} color={palette.textMuted} />
+            </View>
+            <Text style={[IOSType.headline, { color: palette.text }]}>
+              {segment === 'history' && !isReceptionist
+                ? 'Nincs lemondott foglalás'
+                : 'Nincs aktív foglalás'}
             </Text>
             <Text style={[styles.emptyBody, { color: palette.textMuted }]}>
-              Az Időpontok fülön válassz szabad órát és foglalj pályát online!
+              {segment === 'history' && !isReceptionist
+                ? 'A korábban lemondott vagy törölt foglalásaid itt jelennek meg.'
+                : 'Az Időpontok fülön válassz szabad órát és foglalj pályát online.'}
             </Text>
-          </View>
+          </IOSGroupedCard>
         ) : (
-          <View style={styles.list}>{activeBookings.map(renderCard)}</View>
-        )}
-
-        {pastOrCancelled.length > 0 && (
-          <View style={styles.historySection}>
-            <Text style={[styles.sectionTitle, { color: palette.textSecondary }]}>
-              Lemondott / Törölt foglalások
-            </Text>
-            <View style={styles.list}>{pastOrCancelled.map(renderCard)}</View>
-          </View>
+          <View style={styles.list}>{visibleList.map(renderCard)}</View>
         )}
       </View>
     </ScrollView>
@@ -231,59 +254,44 @@ const styles = StyleSheet.create({
     paddingBottom: Space.xxl,
   },
   container: {
-    maxWidth: 960,
+    maxWidth: 920,
     width: '100%',
     alignSelf: 'center',
-    gap: Space.md,
+    gap: Space.lg,
   },
   headerRow: {
     gap: 4,
-  },
-  pageTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  subHint: {
-    fontSize: 13,
-  },
-  feedbackBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-    padding: Space.md,
-    borderRadius: Radius.md,
-  },
-  feedbackText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '700',
   },
   list: {
     gap: Space.md,
   },
   card: {
-    padding: Space.md,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    gap: Space.sm,
+    overflow: 'hidden',
   },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: Space.lg,
+    paddingVertical: 14,
     gap: Space.sm,
   },
   courtRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.sm,
+    gap: Space.md,
     flex: 1,
   },
-  courtName: {
-    fontSize: 16,
-    fontWeight: '700',
+  iconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  courtTitleWrap: {
     flex: 1,
+    gap: 2,
   },
   statusBadge: {
     paddingHorizontal: 10,
@@ -294,75 +302,78 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
+  cardDetails: {
+    paddingHorizontal: Space.lg,
+    paddingVertical: 12,
+    gap: Space.sm,
+  },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.xs,
+    gap: 6,
   },
-  metaText: {
-    fontSize: 13,
-    fontWeight: '500',
+  priceBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: Space.sm,
   },
-  priceRow: {
-    padding: Space.md,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
+  priceLeft: {
+    gap: 2,
   },
   priceMain: {
-    fontSize: 14,
+    fontSize: 17,
     fontWeight: '700',
   },
-  payHint: {
+  cashPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+  },
+  cashPillText: {
     fontSize: 12,
-    fontWeight: '700',
-    marginTop: 2,
+    fontWeight: '600',
   },
   cardActions: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: Space.lg,
+    paddingVertical: 10,
     gap: Space.sm,
-    marginTop: 4,
+  },
+  cancelHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flex: 1,
   },
   cancelHint: {
     fontSize: 12,
     fontWeight: '600',
     flex: 1,
   },
-  cancelBtn: {
-    paddingHorizontal: Space.md,
-    paddingVertical: 8,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    minHeight: 38,
-    justifyContent: 'center',
-  },
-  cancelBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
   emptyCard: {
     padding: Space.xxl,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
     alignItems: 'center',
     gap: Space.sm,
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Space.xs,
   },
   emptyBody: {
-    fontSize: 13,
+    fontSize: 14,
     textAlign: 'center',
     maxWidth: 280,
-  },
-  historySection: {
-    marginTop: Space.md,
-    gap: Space.sm,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    lineHeight: 20,
   },
 });

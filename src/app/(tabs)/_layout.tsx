@@ -4,6 +4,7 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { AppHeader } from '@/components/AppHeader';
+import { getWebBlurStyle } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 export default function TabsLayout() {
@@ -19,24 +20,33 @@ export default function TabsLayout() {
           headerShown: false,
           tabBarActiveTintColor: palette.primary,
           tabBarInactiveTintColor: palette.textMuted,
-          tabBarStyle: {
-            backgroundColor: palette.surface,
-            borderTopColor: palette.border,
-            height: Platform.OS === 'ios' ? 84 : 64,
-            paddingTop: 6,
-            paddingBottom: Platform.OS === 'ios' ? 24 : 8,
-          },
+          tabBarStyle: [
+            {
+              backgroundColor: palette.chromeBg,
+              borderTopColor: palette.separator,
+              borderTopWidth: StyleSheet.hairlineWidth,
+              height: Platform.OS === 'ios' ? 84 : 62,
+              paddingTop: 6,
+              paddingBottom: Platform.OS === 'ios' ? 24 : 8,
+            },
+            getWebBlurStyle(),
+          ],
           tabBarLabelStyle: {
             fontSize: 11,
             fontWeight: '600',
+            letterSpacing: -0.1,
           },
         }}>
         <Tabs.Screen
           name="index"
           options={{
             title: 'Időpontok',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="calendar-outline" size={size} color={String(color)} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <Ionicons
+                name={focused ? 'calendar' : 'calendar-outline'}
+                size={size}
+                color={String(color)}
+              />
             ),
           }}
         />
@@ -44,8 +54,12 @@ export default function TabsLayout() {
           name="bookings"
           options={{
             title: currentUser?.role === 'receptionist' ? 'Napi nézet' : 'Foglalásaim',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="ticket-outline" size={size} color={String(color)} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <Ionicons
+                name={focused ? 'ticket' : 'ticket-outline'}
+                size={size}
+                color={String(color)}
+              />
             ),
           }}
         />
@@ -54,8 +68,12 @@ export default function TabsLayout() {
           options={{
             title: 'Pályák',
             href: isManager ? '/(tabs)/admin' : null,
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="settings-outline" size={size} color={String(color)} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <Ionicons
+                name={focused ? 'options' : 'options-outline'}
+                size={size}
+                color={String(color)}
+              />
             ),
           }}
         />
@@ -63,8 +81,12 @@ export default function TabsLayout() {
           name="profile"
           options={{
             title: 'Profil',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="person-outline" size={size} color={String(color)} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <Ionicons
+                name={focused ? 'person-circle' : 'person-circle-outline'}
+                size={size}
+                color={String(color)}
+              />
             ),
           }}
         />
