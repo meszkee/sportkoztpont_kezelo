@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AmbientBackdrop, FadeSlideIn } from '@/components/glass/GlassPrimitives';
+import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import {
   IOSBanner,
   IOSButton,
@@ -65,7 +65,6 @@ export default function RegisterScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.canvas }]}>
-      <AmbientBackdrop />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}>

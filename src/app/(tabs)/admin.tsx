@@ -15,7 +15,7 @@ import {
 
 import { ClosureModal } from '@/components/ClosureModal';
 import { CourtFormModal } from '@/components/CourtFormModal';
-import { AmbientBackdrop, AnimatedPressable, FadeSlideIn } from '@/components/glass/GlassPrimitives';
+import { AnimatedPressable, FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import {
   IOSBanner,
   IOSButton,
@@ -79,7 +79,6 @@ export default function ManagerAdminScreen() {
   if (currentUser?.role !== 'manager') {
     return (
       <View style={[styles.centerWrap, { backgroundColor: palette.canvas }]}>
-        <AmbientBackdrop />
         <IOSGroupedCard style={styles.lockCard}>
           <View style={[styles.lockIconCircle, { backgroundColor: palette.primarySoft }]}>
             <Ionicons name="lock-closed-outline" size={28} color={palette.primaryText} />
@@ -140,7 +139,6 @@ export default function ManagerAdminScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
-      <AmbientBackdrop />
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,

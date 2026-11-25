@@ -15,7 +15,6 @@ import {
 import { BookingModal } from '@/components/BookingModal';
 import { DirectCalendarView } from '@/components/DirectCalendarView';
 import {
-  AmbientBackdrop,
   AnimatedPressable,
   FadeSlideIn,
 } from '@/components/glass/GlassPrimitives';
@@ -249,13 +248,6 @@ export default function CalendarBookingScreen() {
 
   const relation = activeCourt ? getRelatedCourtIds(activeCourt, state.courts) : null;
 
-  const backdropAccent =
-    viewMode === 'book' && activeCourt
-      ? getSportAccent(activeCourt.sport, isDark).color
-      : sportFilter !== 'all'
-        ? getSportAccent(sportFilter, isDark).color
-        : palette.primary;
-
   const freeSlots = useMemo(
     () => slots.filter((s) => s.kind === 'free' && !s.isPast),
     [slots]
@@ -293,8 +285,6 @@ export default function CalendarBookingScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
-      <AmbientBackdrop accentColor={backdropAccent} />
-
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.scrollContent, { paddingHorizontal: horizontalPad }]}>

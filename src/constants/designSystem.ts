@@ -26,7 +26,7 @@ export const Palette = {
     glassBg: 'rgba(255, 255, 255, 0.72)',
     glassBgStrong: 'rgba(255, 255, 255, 0.86)',
     glassBgSubtle: 'rgba(255, 255, 255, 0.50)',
-    glassBorder: 'rgba(255, 255, 255, 0.85)',
+    glassBorder: 'rgba(16, 25, 21, 0.09)',
     glassStroke: 'rgba(16, 25, 21, 0.08)',
     glassHighlight: 'rgba(255, 255, 255, 0.92)',
     darkGlassBg: 'rgba(14, 36, 28, 0.68)',

@@ -16,95 +16,8 @@ import { useAppPalette } from '@/context/AppStoreContext';
 
 const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
-export function AmbientBackdrop({ accentColor }: { accentColor?: string }) {
-  const { palette, isDark } = useAppPalette();
-  const primaryGlow = accentColor ?? palette.primary;
-  const pulse = useRef(new Animated.Value(0.85)).current;
-  const drift = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    pulse.setValue(0.5);
-    Animated.timing(pulse, {
-      toValue: 1,
-      duration: 520,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: USE_NATIVE_DRIVER,
-    }).start();
-  }, [primaryGlow, pulse]);
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(drift, {
-          toValue: 1,
-          duration: 4600,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: USE_NATIVE_DRIVER,
-        }),
-        Animated.timing(drift, {
-          toValue: 0,
-          duration: 4600,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: USE_NATIVE_DRIVER,
-        }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [drift]);
-
-  const orb1X = drift.interpolate({ inputRange: [0, 1], outputRange: [-18, 18] });
-  const orb1Y = drift.interpolate({ inputRange: [0, 1], outputRange: [-12, 14] });
-  const orb1Scale = drift.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.08] });
-
-  const orb2X = drift.interpolate({ inputRange: [0, 1], outputRange: [16, -16] });
-  const orb2Y = drift.interpolate({ inputRange: [0, 1], outputRange: [14, -12] });
-
-  const webBlur =
-    Platform.OS === 'web'
-      ? ({ filter: 'blur(72px)' } as ViewStyle)
-      : {};
-
-  return (
-    <View style={styles.backdropRoot} pointerEvents="none">
-      <Animated.View
-        style={[
-          styles.orbTopRight,
-          webBlur,
-          {
-            backgroundColor: primaryGlow,
-            opacity: Animated.multiply(pulse, isDark ? 0.26 : 0.20),
-            transform: [
-              { translateX: orb1X },
-              { translateY: orb1Y },
-              { scale: orb1Scale },
-            ],
-          },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.orbMidLeft,
-          webBlur,
-          {
-            backgroundColor: palette.accent,
-            opacity: Animated.multiply(pulse, isDark ? 0.12 : 0.15),
-            transform: [{ translateX: orb2X }, { translateY: orb2Y }],
-          },
-        ]}
-      />
-      <View
-        style={[
-          styles.orbBottomRight,
-          webBlur,
-          {
-            backgroundColor: palette.primary,
-            opacity: isDark ? 0.16 : 0.11,
-          },
-        ]}
-      />
-    </View>
-  );
+export function AmbientBackdrop(_props: { accentColor?: string }) {
+  return null;
 }
 
 interface AnimatedPressableProps extends Omit<PressableProps, 'style'> {
@@ -239,38 +152,6 @@ export function GlassCard({
 }
 
 const styles = StyleSheet.create({
-  backdropRoot: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    overflow: 'hidden',
-  },
-  orbTopRight: {
-    position: 'absolute',
-    top: -110,
-    right: -80,
-    width: 340,
-    height: 340,
-    borderRadius: 170,
-  },
-  orbMidLeft: {
-    position: 'absolute',
-    top: 220,
-    left: -120,
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-  },
-  orbBottomRight: {
-    position: 'absolute',
-    bottom: -90,
-    right: -40,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-  },
   glassCard: {
     borderRadius: Radius.lg,
     overflow: 'hidden',

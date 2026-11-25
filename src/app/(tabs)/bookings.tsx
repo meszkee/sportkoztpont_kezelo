@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import React, { useMemo, useState } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { AmbientBackdrop, FadeSlideIn } from '@/components/glass/GlassPrimitives';
+import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import {
   IOSBanner,
   IOSButton,
@@ -244,7 +244,6 @@ export default function BookingsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
-      <AmbientBackdrop />
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,

@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 
-import { AmbientBackdrop, FadeSlideIn } from '@/components/glass/GlassPrimitives';
+import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import {
   IOSBanner,
   IOSButton,
@@ -81,7 +81,6 @@ export default function ProfileScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
-      <AmbientBackdrop />
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
