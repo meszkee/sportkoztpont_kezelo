@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -31,6 +31,7 @@ import {
 } from '@/constants/designSystem';
 import { SPORT_IMAGES } from '@/constants/sportMedia';
 import { ThemePreference, useAppPalette, useAppStore } from '@/context/AppStoreContext';
+import { DEMO_ACCOUNTS } from '@/data/seedData';
 import { checkUserBookingLimit } from '@/utils/bookingRules';
 
 export default function ProfileScreen() {
@@ -41,6 +42,7 @@ export default function ProfileScreen() {
     backendMode,
     state,
     currentUser,
+    login,
     logout,
     quickLoginDemo,
     refreshSupabaseData,
@@ -48,6 +50,7 @@ export default function ProfileScreen() {
     themePreference,
     setThemePreference,
   } = useAppStore();
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   const barAnim = useRef(new Animated.Value(0)).current;
   const scorePct = currentUser ? Math.max(0, Math.min(100, currentUser.reliabilityPoints)) : 0;
@@ -263,22 +266,73 @@ export default function ProfileScreen() {
             </IOSGroupedCard>
           </View>
 
-          {/* Account Actions & Demo Switcher */}
+          {/* Account Actions & Quick Switcher */}
           <View style={styles.accountSection}>
-            <IOSSectionHeader
-              title={backendMode === 'supabase' ? 'Fiók' : 'Fiók váltása'}
-            />
-            {backendMode === 'local' ? (
-              <IOSGroupedCard>
-                {state.users
-                  .filter((u) => u.emailVerified)
-                  .map((u, idx) => {
-                    const active = u.id === currentUser.id;
+            <IOSSectionHeader title="Fiók váltása" />
+            {switchError ? <IOSBanner tone="danger" text={switchError} /> : null}
+            <IOSGroupedCard>
+              {backendMode === 'local'
+                ? state.users
+                    .filter((u) => u.emailVerified)
+                    .map((u, idx) => {
+                      const active = u.id === currentUser.id;
+                      return (
+                        <React.Fragment key={u.id}>
+                          {idx > 0 ? <IOSSeparator inset={Space.md} /> : null}
+                          <Pressable
+                            onPress={() => {
+                              setSwitchError(null);
+                              quickLoginDemo(u.id);
+                            }}
+                            accessibilityRole="button"
+                            style={({ pressed }) => [
+                              styles.switchRow,
+                              active && { backgroundColor: palette.primarySoft },
+                              { opacity: pressed ? 0.65 : 1 },
+                            ]}>
+                            <View style={styles.switchInfo}>
+                              <Text
+                                style={[
+                                  IOSType.callout,
+                                  { color: palette.text, fontWeight: active ? '700' : '500' },
+                                ]}>
+                                {u.name}
+                              </Text>
+                              <Text
+                                style={[
+                                  IOSType.footnote,
+                                  IOSType.tabular,
+                                  { color: palette.textMuted },
+                                ]}>
+                                {ROLE_LABELS[u.role]}
+                                {u.role === 'player' ? ` • ${u.reliabilityPoints} pt` : ''}
+                              </Text>
+                            </View>
+                            {active ? (
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={20}
+                                color={palette.primaryText}
+                              />
+                            ) : null}
+                          </Pressable>
+                        </React.Fragment>
+                      );
+                    })
+                : DEMO_ACCOUNTS.map((acc, idx) => {
+                    const active = acc.email.toLowerCase() === currentUser.email.toLowerCase();
                     return (
-                      <React.Fragment key={u.id}>
+                      <React.Fragment key={acc.id}>
                         {idx > 0 ? <IOSSeparator inset={Space.md} /> : null}
                         <Pressable
-                          onPress={() => quickLoginDemo(u.id)}
+                          onPress={async () => {
+                            if (active) return;
+                            setSwitchError(null);
+                            const res = await login(acc.email, acc.password);
+                            if (!res.ok && res.error) {
+                              setSwitchError(res.error);
+                            }
+                          }}
                           accessibilityRole="button"
                           style={({ pressed }) => [
                             styles.switchRow,
@@ -291,22 +345,29 @@ export default function ProfileScreen() {
                                 IOSType.callout,
                                 { color: palette.text, fontWeight: active ? '700' : '500' },
                               ]}>
-                              {u.name}
+                              {acc.name}
                             </Text>
-                            <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
-                              {ROLE_LABELS[u.role]}
-                              {u.role === 'player' ? ` • ${u.reliabilityPoints} pt` : ''}
+                            <Text
+                              style={[
+                                IOSType.footnote,
+                                IOSType.tabular,
+                                { color: palette.textMuted },
+                              ]}>
+                              {ROLE_LABELS[acc.role]} • {acc.email}
                             </Text>
                           </View>
                           {active ? (
-                            <Ionicons name="checkmark-circle" size={20} color={palette.primaryText} />
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={20}
+                              color={palette.primaryText}
+                            />
                           ) : null}
                         </Pressable>
                       </React.Fragment>
                     );
                   })}
-              </IOSGroupedCard>
-            ) : null}
+            </IOSGroupedCard>
 
             <View style={[styles.footerActions, isCompact && styles.footerActionsCompact]}>
               {backendMode === 'supabase' ? (

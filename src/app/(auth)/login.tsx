@@ -36,6 +36,7 @@ import {
 } from '@/constants/designSystem';
 import { SPORT_IMAGES } from '@/constants/sportMedia';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
+import { DEMO_ACCOUNTS, DemoAccountPreset } from '@/data/seedData';
 
 export default function LoginScreen() {
   const { palette, isDark } = useAppPalette();
@@ -54,6 +55,29 @@ export default function LoginScreen() {
       const res = await login(email, password);
       if (!res.ok) {
         setError(res.error ?? 'Sikertelen bejelentkezés.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleQuickLogin = async (acc: DemoAccountPreset) => {
+    setError(null);
+    if (backendMode === 'local') {
+      const res = await quickLoginDemo(acc.id);
+      if (!res.ok) {
+        setError(res.error ?? 'Sikertelen belépés.');
+      }
+      return;
+    }
+
+    setEmail(acc.email);
+    setPassword(acc.password);
+    setSubmitting(true);
+    try {
+      const res = await login(acc.email, acc.password);
+      if (!res.ok) {
+        setError(res.error ?? 'Sikertelen belépés.');
       }
     } finally {
       setSubmitting(false);
@@ -189,74 +213,91 @@ export default function LoginScreen() {
               </View>
             </FadeSlideIn>
 
-            {/* Quick Demo Switcher in local MVP mode */}
-            {backendMode === 'local' ? (
-              <FadeSlideIn delay={170} duration={380}>
-                <View style={styles.sectionBlock}>
-                  <IOSSectionHeader title="Gyors demó belépés" rightLabel="Helyi MVP" />
-                  <IOSGroupedCard>
-                    {state.users
-                      .filter((u) => u.emailVerified)
-                      .slice(0, 4)
-                      .map((u, idx) => {
-                        const initials = u.name
-                          .split(' ')
-                          .map((p) => p[0])
-                          .join('')
-                          .slice(0, 2)
-                          .toUpperCase();
-                        const isLow = u.role === 'player' && u.reliabilityPoints < 50;
-                        const badgeBg =
-                          u.role === 'manager'
-                            ? palette.primarySoft
-                            : isLow
-                              ? palette.warningSoft
-                              : palette.freeBg;
-                        const badgeFg =
-                          u.role === 'manager'
-                            ? palette.primaryText
-                            : isLow
-                              ? palette.closedText
-                              : palette.freeText;
+            {/* Quick Demo Login (both local & Supabase modes) */}
+            <FadeSlideIn delay={170} duration={380}>
+              <View style={styles.sectionBlock}>
+                <IOSSectionHeader
+                  title="Gyors bejelentkezés"
+                  rightLabel={backendMode === 'supabase' ? 'Supabase' : 'Helyi demó'}
+                />
+                <IOSGroupedCard>
+                  {DEMO_ACCOUNTS.map((acc, idx) => {
+                    const initials = acc.name
+                      .split(' ')
+                      .map((p) => p[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase();
+                    const isLow = acc.role === 'player' && acc.points < 50;
+                    const badgeBg =
+                      acc.role === 'manager'
+                        ? palette.primarySoft
+                        : isLow
+                          ? palette.warningSoft
+                          : acc.role === 'receptionist'
+                            ? palette.ownBg
+                            : palette.freeBg;
+                    const badgeFg =
+                      acc.role === 'manager'
+                        ? palette.primaryText
+                        : isLow
+                          ? palette.closedText
+                          : acc.role === 'receptionist'
+                            ? palette.ownText
+                            : palette.freeText;
 
-                        return (
-                          <React.Fragment key={u.id}>
-                            {idx > 0 ? <IOSSeparator inset={60} /> : null}
-                            <AnimatedPressable
-                              onPress={() => quickLoginDemo(u.id)}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Belépés mint ${u.name}`}
-                              style={styles.demoRow}>
-                              <View style={[styles.demoAvatar, { backgroundColor: palette.primarySoft }]}>
-                                <Text style={[styles.demoAvatarText, { color: palette.primaryText }]}>
-                                  {initials}
+                    return (
+                      <React.Fragment key={acc.id}>
+                        {idx > 0 ? <IOSSeparator inset={60} /> : null}
+                        <AnimatedPressable
+                          disabled={submitting}
+                          onPress={() => handleQuickLogin(acc)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Belépés mint ${acc.name} (${ROLE_LABELS[acc.role]})`}
+                          style={styles.demoRow}>
+                          <View
+                            style={[
+                              styles.demoAvatar,
+                              {
+                                backgroundColor:
+                                  acc.role === 'manager' ? palette.heroBg : palette.primarySoft,
+                              },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.demoAvatarText,
+                                {
+                                  color:
+                                    acc.role === 'manager' ? palette.accent : palette.primaryText,
+                                },
+                              ]}>
+                              {initials}
+                            </Text>
+                          </View>
+                          <View style={styles.demoCenter}>
+                            <View style={styles.demoTopLine}>
+                              <Text style={[styles.demoName, { color: palette.text }]} numberOfLines={1}>
+                                {acc.name}
+                              </Text>
+                              <View style={[styles.badge, { backgroundColor: badgeBg }]}>
+                                <Text style={[styles.badgeText, IOSType.tabular, { color: badgeFg }]}>
+                                  {ROLE_LABELS[acc.role]}
+                                  {acc.role === 'player' ? ` • ${acc.points} pt` : ''}
                                 </Text>
                               </View>
-                              <View style={styles.demoCenter}>
-                                <View style={styles.demoTopLine}>
-                                  <Text style={[styles.demoName, { color: palette.text }]} numberOfLines={1}>
-                                    {u.name}
-                                  </Text>
-                                  <View style={[styles.badge, { backgroundColor: badgeBg }]}>
-                                    <Text style={[styles.badgeText, IOSType.tabular, { color: badgeFg }]}>
-                                      {ROLE_LABELS[u.role]}
-                                      {u.role === 'player' ? ` • ${u.reliabilityPoints} pt` : ''}
-                                    </Text>
-                                  </View>
-                                </View>
-                                <Text style={[IOSType.footnote, { color: palette.textMuted }]} numberOfLines={1}>
-                                  {u.email}
-                                </Text>
-                              </View>
-                              <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
-                            </AnimatedPressable>
-                          </React.Fragment>
-                        );
-                      })}
-                  </IOSGroupedCard>
-                </View>
-              </FadeSlideIn>
-            ) : null}
+                            </View>
+                            <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]} numberOfLines={1}>
+                              {acc.email} • {acc.password}
+                            </Text>
+                          </View>
+                          <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+                        </AnimatedPressable>
+                      </React.Fragment>
+                    );
+                  })}
+                </IOSGroupedCard>
+              </View>
+            </FadeSlideIn>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

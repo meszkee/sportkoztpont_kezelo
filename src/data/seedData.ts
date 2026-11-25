@@ -1,6 +1,50 @@
-import { PalyapontPersistedState } from '@/types/domain';
+import { PalyapontPersistedState, UserRole } from '@/types/domain';
 import { toDateKey } from '@/utils/bookingRules';
 import { hashPassword } from '@/utils/crypto';
+
+export interface DemoAccountPreset {
+  id: string;
+  name: string;
+  role: UserRole;
+  email: string;
+  password: string;
+  points: number;
+}
+
+export const DEMO_ACCOUNTS: DemoAccountPreset[] = [
+  {
+    id: 'user-manager',
+    name: 'Dr. Nagy Eszter',
+    role: 'manager',
+    email: 'vezeto@palyapont.hu',
+    password: 'admin123',
+    points: 100,
+  },
+  {
+    id: 'user-player-1',
+    name: 'Kovács Bence',
+    role: 'player',
+    email: 'bence@palyapont.hu',
+    password: 'jatek123',
+    points: 100,
+  },
+  {
+    id: 'user-player-low',
+    name: 'Szabó Márk',
+    role: 'player',
+    email: 'mark@palyapont.hu',
+    password: 'jatek123',
+    points: 45,
+  },
+  {
+    id: 'user-receptionist',
+    name: 'Tóth Anna',
+    role: 'receptionist',
+    email: 'recepcio@palyapont.hu',
+    password: 'recep123',
+    points: 100,
+  },
+];
 
 export function createInitialSeedState(baseDate = new Date()): PalyapontPersistedState {
   const dayOffset = (days: number) => {
