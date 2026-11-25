@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { BookingModal } from '@/components/BookingModal';
+import { DirectCalendarView } from '@/components/DirectCalendarView';
 import {
   AmbientBackdrop,
   AnimatedPressable,
@@ -23,6 +24,7 @@ import {
   IOSButton,
   IOSGroupedCard,
   IOSSectionHeader,
+  IOSSegmentedControl,
 } from '@/components/ios/IOSPrimitives';
 import { SportIcon } from '@/components/SportIcon';
 import {
@@ -38,7 +40,7 @@ import {
 } from '@/constants/designSystem';
 import { SPORT_IMAGES, SPORT_TAGLINES } from '@/constants/sportMedia';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
-import { SlotState, SportType } from '@/types/domain';
+import { Court, SlotState, SportType } from '@/types/domain';
 import {
   checkUserBookingLimit,
   formatCurrency,
@@ -77,12 +79,13 @@ export default function CalendarBookingScreen() {
 
   const dates = useMemo(() => getUpcomingDates(14), []);
   const [viewMode, setViewMode] = useState<'browse' | 'book'>('browse');
+  const [topTab, setTopTab] = useState<'courts' | 'calendar'>('courts');
   const [selectedDate, setSelectedDate] = useState(dates[0].dateKey);
   const [sportFilter, setSportFilter] = useState<'all' | SportType>('all');
   const [selectedCourtId, setSelectedCourtId] = useState<string>(state.courts[0]?.id ?? '');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('all');
   const [onlyFree, setOnlyFree] = useState(false);
-  const [modalHour, setModalHour] = useState<number | null>(null);
+  const [modalTarget, setModalTarget] = useState<{ court: Court; hour: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Choreographed stage & hero animations
@@ -314,14 +317,28 @@ export default function CalendarBookingScreen() {
           {toast ? <IOSBanner tone="success" icon="checkmark-circle" text={toast} /> : null}
 
           {viewMode === 'browse' ? (
-            /* ================= STAGE 1: CLEAN COURT GALLERY ================= */
+            /* ================= STAGE 1: COURT GALLERY OR DIRECT CALENDAR ================= */
             <View style={styles.stageWrap}>
               <View style={styles.pageHeader}>
-                <Text style={[IOSType.largeTitle, { color: palette.text }]}>Válassz pályát</Text>
+                <Text style={[IOSType.largeTitle, { color: palette.text }]}>
+                  {topTab === 'calendar' ? 'Naptárnézet' : 'Válassz pályát'}
+                </Text>
                 <Text style={[IOSType.subhead, { color: palette.textMuted }]} numberOfLines={1}>
-                  {state.center.address} • Kattints egy pályára a foglaláshoz
+                  {state.center.address} •{' '}
+                  {topTab === 'calendar'
+                    ? 'Válassz napot és kattints egy szabad órára'
+                    : 'Kattints egy pályára a foglaláshoz'}
                 </Text>
               </View>
+
+              <IOSSegmentedControl<'courts' | 'calendar'>
+                value={topTab}
+                onChange={setTopTab}
+                options={[
+                  { value: 'courts', label: 'Pályák' },
+                  { value: 'calendar', label: 'Direkt naptár' },
+                ]}
+              />
 
               {/* Single Sport Filter Pill Rail */}
               <ScrollView
@@ -398,8 +415,20 @@ export default function CalendarBookingScreen() {
                 })}
               </ScrollView>
 
-              {/* Full-Width Photo Court Cards */}
-              {filteredCourts.length === 0 ? (
+              {topTab === 'calendar' ? (
+                <DirectCalendarView
+                  courts={state.courts}
+                  filteredCourts={filteredCourts}
+                  bookings={state.bookings}
+                  closures={state.closures}
+                  currentUserId={currentUser?.id ?? null}
+                  dates={dates}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  onSelectSlot={(court, hour) => setModalTarget({ court, hour })}
+                  onInspectCourt={openCourtBooking}
+                />
+              ) : filteredCourts.length === 0 ? (
                 <IOSGroupedCard style={styles.emptyBox}>
                   <Ionicons name="search-outline" size={28} color={palette.textMuted} />
                   <Text style={[IOSType.headline, { color: palette.text }]}>
@@ -869,7 +898,7 @@ export default function CalendarBookingScreen() {
                         style={{ width: slotCardWidth }}>
                         <AnimatedPressable
                           disabled={!isBookable}
-                          onPress={() => setModalHour(slot.hour)}
+                          onPress={() => setModalTarget({ court: activeCourt, hour: slot.hour })}
                           accessibilityRole="button"
                           accessibilityLabel={`${formatHourRange(slot.hour)}, ${statusLabel}`}
                           style={[
@@ -941,11 +970,11 @@ export default function CalendarBookingScreen() {
       </ScrollView>
 
       <BookingModal
-        visible={modalHour !== null}
-        court={activeCourt}
+        visible={modalTarget !== null}
+        court={modalTarget?.court ?? null}
         dateKey={selectedDate}
-        hour={modalHour}
-        onClose={() => setModalHour(null)}
+        hour={modalTarget?.hour ?? null}
+        onClose={() => setModalTarget(null)}
         onSuccess={(msg) => setToast(msg)}
       />
     </View>
