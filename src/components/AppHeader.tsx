@@ -102,12 +102,6 @@ export function AppHeader() {
               <Text style={[styles.brandName, { color: palette.text }]} numberOfLines={1}>
                 PályaPont
               </Text>
-              <View style={styles.venueRow}>
-                <Ionicons name="location-outline" size={11} color={palette.primaryText} />
-                <Text style={[styles.centerName, { color: palette.textMuted }]} numberOfLines={1}>
-                  {state.center.name}
-                </Text>
-              </View>
             </View>
           </View>
 
@@ -248,7 +242,6 @@ export function AppHeader() {
             <View style={{ backgroundColor: palette.glassBgStrong }}>
               <IOSSheetHeader
                 title="Értesítések"
-                subtitle="Alkalmazáson belüli közlemények"
                 leftLabel="Bezárás"
                 onClose={closeNotifications}
                 rightAction={
@@ -279,9 +272,6 @@ export function AppHeader() {
                   </View>
                   <Text style={[IOSType.headline, { color: palette.text }]}>
                     Nincs új értesítés
-                  </Text>
-                  <Text style={[styles.emptyBody, { color: palette.textMuted }]}>
-                    A foglalásokkal és pályalezárásokkal kapcsolatos értesítések itt jelennek meg.
                   </Text>
                 </IOSGroupedCard>
               ) : (

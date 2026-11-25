@@ -95,23 +95,13 @@ export default function RegisterScreen() {
                 />
                 <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
 
-                <View style={[styles.startChip, { backgroundColor: palette.accent }]}>
-                  <Ionicons name="shield-checkmark" size={14} color={palette.accentText} />
-                  <Text style={[styles.startChipText, { color: palette.accentText }]}>
-                    100 induló megbízhatósági pont
-                  </Text>
-                </View>
-                <Text style={styles.heroTitle}>Játékos regisztráció</Text>
-                <Text style={styles.heroSub}>
-                  Egy e-mail-címmel és telefonszámmal csak egy fiók hozható létre.
-                </Text>
+                <Text style={styles.heroTitle}>Regisztráció</Text>
               </View>
             </FadeSlideIn>
 
             <FadeSlideIn delay={90} duration={360}>
               <View style={styles.sectionBlock}>
                 <View>
-                  <IOSSectionHeader title="Személyes adatok" />
                   <IOSGroupedCard elevated style={styles.formCard}>
                     <View style={styles.fieldGroup}>
                       <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>

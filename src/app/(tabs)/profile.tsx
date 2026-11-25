@@ -122,9 +122,6 @@ export default function ProfileScreen() {
                   <Text style={styles.memberMeta} numberOfLines={1}>
                     {currentUser.email}
                   </Text>
-                  <Text style={styles.memberMeta} numberOfLines={1}>
-                    {currentUser.phone}
-                  </Text>
                   <View style={styles.badgesRow}>
                     <View
                       style={[
@@ -153,9 +150,6 @@ export default function ProfileScreen() {
                 <View style={styles.scoreHeader}>
                   <View style={styles.scoreTitleWrap}>
                     <Text style={styles.scoreLabel}>Megbízhatósági pontszám</Text>
-                    <Text style={styles.scoreSub}>
-                      100 pt induló • 50 pt alatt limit
-                    </Text>
                   </View>
                   <Text
                     style={[
@@ -184,15 +178,13 @@ export default function ProfileScreen() {
             </View>
           </FadeSlideIn>
 
-          <IOSBanner
-            tone={isRestricted ? 'warning' : 'success'}
-            icon={isRestricted ? 'alert-circle-outline' : 'shield-checkmark-outline'}
-            text={
-              isRestricted
-                ? `50 pont alatt vagy: egyszerre legfeljebb 1 aktív foglalásod lehet (aktív: ${limitCheck.activeCount}/1).`
-                : 'Korlátozás nélküli foglalási státusz (50 pont felett).'
-            }
-          />
+          {isRestricted ? (
+            <IOSBanner
+              tone="warning"
+              icon="alert-circle-outline"
+              text={`50 pont alatt vagy: max. 1 aktív foglalás (${limitCheck.activeCount}/1).`}
+            />
+          ) : null}
 
           {/* Appearance Theme Toggle */}
           <View>
@@ -210,10 +202,7 @@ export default function ProfileScreen() {
 
           {/* Point History (US-01) */}
           <View>
-            <IOSSectionHeader
-              title="Pontváltozások listája"
-              rightLabel={`${currentUser.pointHistory.length} bejegyzés`}
-            />
+            <IOSSectionHeader title="Pontelőzmények" />
             <IOSGroupedCard>
               {currentUser.pointHistory.length === 0 ? (
                 <View style={styles.emptyHistory}>

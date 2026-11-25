@@ -262,15 +262,12 @@ export function CourtFormModal({
 
             {/* US-12 Divisible Hall Configuration */}
             <View>
-              <IOSSectionHeader title="Osztható terem (US-12)" />
+              <IOSSectionHeader title="Osztható terem" />
               <IOSGroupedCard>
                 <View style={styles.switchRow}>
                   <View style={styles.switchLabelWrap}>
                     <Text style={[IOSType.callout, { color: palette.text }]}>
                       Osztható főterem
-                    </Text>
-                    <Text style={[IOSType.caption, { color: palette.textMuted }]}>
-                      Részpályák kapcsolhatók hozzá (pl. Nagyterem → Kosár A, B)
                     </Text>
                   </View>
                   <Switch
@@ -289,7 +286,7 @@ export function CourtFormModal({
                     <IOSSeparator inset={Space.lg} />
                     <View style={styles.chipsSection}>
                       <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
-                        Vagy részpályája egy főteremnek:
+                        Főterem:
                       </Text>
                       <View style={styles.chipGrid}>
                         <Pressable

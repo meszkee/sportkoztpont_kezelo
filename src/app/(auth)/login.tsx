@@ -102,9 +102,6 @@ export default function LoginScreen() {
 
                 <View style={styles.heroTextWrap}>
                   <Text style={styles.heroTitle}>PályaPont</Text>
-                  <Text style={styles.heroTagline} numberOfLines={1}>
-                    {state.center.name} • Online pályafoglalás
-                  </Text>
                 </View>
               </View>
             </FadeSlideIn>
@@ -195,7 +192,7 @@ export default function LoginScreen() {
                       hitSlop={8}
                       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
                       <Text style={[styles.registerLink, { color: palette.primaryText }]}>
-                        Fiók létrehozása (100 induló pont)
+                        Regisztráció
                       </Text>
                     </Pressable>
                   </Link>
@@ -206,10 +203,7 @@ export default function LoginScreen() {
             {/* Quick Demo Login (both local & Supabase modes) */}
             <FadeSlideIn delay={170} duration={380}>
               <View style={styles.sectionBlock}>
-                <IOSSectionHeader
-                  title="Gyors bejelentkezés"
-                  rightLabel="Demó fiókok"
-                />
+                <IOSSectionHeader title="Gyors bejelentkezés" />
                 <IOSGroupedCard>
                   {DEMO_ACCOUNTS.map((acc, idx) => {
                     const initials = acc.name

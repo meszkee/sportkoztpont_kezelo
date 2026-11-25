@@ -37,7 +37,7 @@ import {
   Space,
   SPORT_META,
 } from '@/constants/designSystem';
-import { SPORT_IMAGES, SPORT_TAGLINES } from '@/constants/sportMedia';
+import { SPORT_IMAGES } from '@/constants/sportMedia';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Court, SlotState, SportType } from '@/types/domain';
 import {
@@ -221,8 +221,6 @@ export default function CalendarBookingScreen() {
     ? checkUserBookingLimit(currentUser, state.bookings)
     : { allowed: true, activeCount: 0 };
 
-  const relation = activeCourt ? getRelatedCourtIds(activeCourt, state.courts) : null;
-
   const freeSlots = useMemo(
     () => slots.filter((s) => s.kind === 'free' && !s.isPast),
     [slots]
@@ -288,9 +286,6 @@ export default function CalendarBookingScreen() {
             <View style={styles.stageWrap}>
               <View style={styles.pageHeader}>
                 <Text style={[IOSType.largeTitle, { color: palette.text }]}>Válassz pályát</Text>
-                <Text style={[IOSType.subhead, { color: palette.textMuted }]} numberOfLines={1}>
-                  {state.center.address} • Kattints egy pályára a naptárnézethez
-                </Text>
               </View>
 
               <ScrollView
@@ -344,24 +339,6 @@ export default function CalendarBookingScreen() {
                         ]}>
                         {f.label}
                       </Text>
-                      <View
-                        style={[
-                          styles.filterCountPill,
-                          {
-                            backgroundColor: active
-                              ? palette.accentSoft
-                              : palette.glassBgSubtle,
-                          },
-                        ]}>
-                        <Text
-                          style={[
-                            styles.filterCountText,
-                            IOSType.tabular,
-                            { color: active ? palette.accent : palette.textMuted },
-                          ]}>
-                          {count}
-                        </Text>
-                      </View>
                     </AnimatedPressable>
                   );
                 })}
@@ -380,9 +357,7 @@ export default function CalendarBookingScreen() {
               ) : (
                 <View style={[styles.browseGrid, { gap: colGap }]}>
                   {filteredCourts.map((c, idx) => {
-                    const rel = getRelatedCourtIds(c, state.courts);
                     const freeCount = freeCountsByCourt[c.id] ?? 0;
-                    const perPerson = Math.round(c.hourlyRate / Math.max(1, c.recommendedCapacity));
 
                     return (
                       <FadeSlideIn
@@ -460,18 +435,10 @@ export default function CalendarBookingScreen() {
                               <Text
                                 style={[styles.browseMeta, IOSType.tabular]}
                                 numberOfLines={1}>
-                                {formatCurrency(c.hourlyRate)}/óra • ~{formatCurrency(perPerson)}/fő
-                                {' • '}
+                                {formatCurrency(c.hourlyRate)}/óra •{' '}
                                 {String(c.openHour).padStart(2, '0')}:00–
                                 {String(c.closeHour).padStart(2, '0')}:00
                               </Text>
-                              {rel.parentCourt || rel.childCourts.length > 0 ? (
-                                <Text style={styles.browseDivTag} numberOfLines={1}>
-                                  {rel.parentCourt
-                                    ? `Osztható részpálya (${rel.parentCourt.name})`
-                                    : 'Osztható főterem'}
-                                </Text>
-                              ) : null}
                             </View>
 
                             <View style={[styles.goCircle, { backgroundColor: palette.accent }]}>
@@ -557,9 +524,6 @@ export default function CalendarBookingScreen() {
                     getWebBlurStyle(18),
                   ]}>
                   <View style={styles.bookHeroDockLeft}>
-                    <Text style={styles.bookHeroTagline} numberOfLines={1}>
-                      {SPORT_TAGLINES[activeCourt.sport]}
-                    </Text>
                     <Text style={styles.bookHeroTitle} numberOfLines={2}>
                       {activeCourt.name}
                     </Text>
@@ -568,7 +532,7 @@ export default function CalendarBookingScreen() {
                       {formatCurrency(
                         activeCourt.hourlyRate / Math.max(1, activeCourt.recommendedCapacity)
                       )}
-                      /fő • Helyszíni fizetés
+                      /fő
                     </Text>
                   </View>
                   <View style={[styles.availBadge, { backgroundColor: palette.accent }]}>
@@ -583,22 +547,6 @@ export default function CalendarBookingScreen() {
                   </View>
                 </Animated.View>
               </View>
-
-              {relation?.parentCourt ? (
-                <IOSBanner
-                  tone="info"
-                  icon="git-branch-outline"
-                  text={`Osztható terem részpályája (${relation.parentCourt.name})`}
-                />
-              ) : null}
-
-              {relation && relation.childCourts.length > 0 ? (
-                <IOSBanner
-                  tone="info"
-                  icon="git-branch-outline"
-                  text={`Egész csarnok (részpályák: ${relation.childCourts.map((c) => c.name).join(', ')})`}
-                />
-              ) : null}
 
               {/* Calendar View Mode Switcher AFTER court selection */}
               <IOSSegmentedControl<'calendar' | 'grid'>
@@ -643,7 +591,6 @@ export default function CalendarBookingScreen() {
                   <View style={styles.section}>
                     <IOSSectionHeader
                       title={`Órás idősávok • ${activeDateMeta.dayShort}, ${activeDateMeta.monthShort} ${activeDateMeta.dayNum}.`}
-                      rightLabel={`${freeSlots.length} szabad`}
                     />
                     <ScrollView
                       horizontal
@@ -712,10 +659,7 @@ export default function CalendarBookingScreen() {
                     <IOSGroupedCard style={styles.emptyBox}>
                       <Ionicons name="calendar-clear-outline" size={28} color={palette.textMuted} />
                       <Text style={[IOSType.headline, { color: palette.text }]}>
-                        Nincs megjeleníthető idősáv
-                      </Text>
-                      <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
-                        Válassz másik napszakot vagy dátumot.
+                        Nincs szabad idősáv
                       </Text>
                       {onlyFree || periodFilter !== 'all' ? (
                         <IOSButton
@@ -760,14 +704,14 @@ export default function CalendarBookingScreen() {
                           iconBg = palette.conflictBg;
                           fg = palette.conflictText;
                           borderCol = palette.conflictBorder;
-                          statusLabel = `Egész terem foglalt (${slot.conflictCourtName ?? 'Főterem'})`;
+                          statusLabel = 'Egész terem foglalt';
                           icon = 'git-branch';
                         } else if (slot.kind === 'conflict_child') {
                           dotColor = palette.conflictDot;
                           iconBg = palette.conflictBg;
                           fg = palette.conflictText;
                           borderCol = palette.conflictBorder;
-                          statusLabel = `Részpálya foglalt (${slot.conflictCourtName ?? 'Részpálya'})`;
+                          statusLabel = 'Részpálya foglalt';
                           icon = 'git-branch';
                         } else if (slot.kind === 'closed') {
                           dotColor = palette.closedDot;
@@ -781,7 +725,7 @@ export default function CalendarBookingScreen() {
                           iconBg = palette.glassBgSubtle;
                           fg = palette.textMuted;
                           borderCol = palette.glassStroke;
-                          statusLabel = 'Elmúlt időpont';
+                          statusLabel = 'Elmúlt';
                           icon = 'time-outline';
                         }
 

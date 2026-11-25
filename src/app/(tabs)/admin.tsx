@@ -158,9 +158,6 @@ export default function ManagerAdminScreen() {
               <View style={styles.opsTop}>
                 <View style={styles.titleWrap}>
                   <Text style={styles.opsTitle}>Pályakezelés</Text>
-                  <Text style={styles.opsSubtitle}>
-                    Pályák, árak, lezárások és osztható termek kezelése
-                  </Text>
                 </View>
                 <IOSButton
                   label="Új pálya"
@@ -218,7 +215,7 @@ export default function ManagerAdminScreen() {
 
           {/* Courts List */}
           <View>
-            <IOSSectionHeader title="Pályák" rightLabel={`${state.courts.length} db`} />
+            <IOSSectionHeader title="Pályák" />
             <IOSGroupedCard>
               {state.courts.map((court, idx) => {
                 const rel = getRelatedCourtIds(court, state.courts);
@@ -329,10 +326,7 @@ export default function ManagerAdminScreen() {
 
           {/* Active Closures */}
           <View>
-            <IOSSectionHeader
-              title="Időszakos lezárások"
-              rightLabel={`${state.closures.length} aktív`}
-            />
+            <IOSSectionHeader title="Lezárások" />
             {state.closures.length === 0 ? (
               <IOSGroupedCard style={styles.emptyCard}>
                 <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
@@ -377,7 +371,7 @@ export default function ManagerAdminScreen() {
 
           {/* Sport Center Settings (US-11) — Stacked Mobile-First Fields */}
           <View style={styles.centerSection}>
-            <IOSSectionHeader title="Sportközpont adatai és GPS" />
+            <IOSSectionHeader title="Sportközpont" />
             <IOSGroupedCard style={styles.settingsCard}>
               <View style={styles.fieldGroup}>
                 <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>

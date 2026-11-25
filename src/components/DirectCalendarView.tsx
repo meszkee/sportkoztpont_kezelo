@@ -159,15 +159,7 @@ export function CourtCalendarGrid({
             ]}>
             <Text style={[styles.todayPillText, { color: palette.primaryText }]}>Ma</Text>
           </AnimatedPressable>
-        ) : (
-          <View
-            style={[
-              styles.todayPill,
-              { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
-            ]}>
-            <Text style={[styles.todayPillText, { color: palette.textMuted }]}>14 nap</Text>
-          </View>
-        )}
+        ) : null}
       </View>
 
       <View style={styles.weekRow}>
@@ -325,11 +317,6 @@ export function CourtWeekMatrix({
 
   return (
     <View style={styles.matrixSection}>
-      <IOSSectionHeader
-        title="14 napos órarend rács"
-        rightLabel={`${allHours.length} óra / nap`}
-      />
-
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

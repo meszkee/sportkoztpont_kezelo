@@ -31,7 +31,7 @@ import {
   Space,
   SPORT_META,
 } from '@/constants/designSystem';
-import { SPORT_IMAGES, SPORT_TAGLINES } from '@/constants/sportMedia';
+import { SPORT_IMAGES } from '@/constants/sportMedia';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Court } from '@/types/domain';
 import {
@@ -258,9 +258,6 @@ export function BookingModal({
 
             {/* Bottom Court Info & Slot Pill */}
             <View style={styles.heroBottom}>
-              <Text style={styles.heroTagline} numberOfLines={1}>
-                {SPORT_TAGLINES[court.sport]}
-              </Text>
               <Text style={styles.heroTitle} numberOfLines={2}>
                 {court.name}
               </Text>
@@ -326,8 +323,8 @@ export function BookingModal({
                   icon="git-branch-outline"
                   text={
                     parentCourt
-                      ? `Részpálya (${parentCourt.name} része). A többi részpálya továbbra is szabad marad másoknak.`
-                      : `Osztható egész terem: a foglalás idejére a részpályák (${childCourts.map((c) => c.name).join(', ')}) nem foglalhatók.`
+                      ? 'Részpálya – a többi részpálya szabad marad.'
+                      : 'Egész terem – a részpályák zárolva lesznek.'
                   }
                 />
               ) : null}
@@ -346,9 +343,6 @@ export function BookingModal({
                   <View style={styles.stepperLabelWrap}>
                     <Text style={[IOSType.callout, { color: palette.textSecondary }]}>
                       Létszám
-                    </Text>
-                    <Text style={[IOSType.caption, { color: palette.textMuted }]}>
-                      Fejenkénti összeghez
                     </Text>
                   </View>
 
@@ -389,14 +383,9 @@ export function BookingModal({
                     transform: [{ scale: pricePop }],
                   },
                 ]}>
-                <View style={styles.perPersonLeft}>
-                  <Text style={[styles.perPersonEyebrow, { color: palette.heroTextMuted }]}>
-                    FEJENKÉNTI RÉSZVÉTELI DÍJ
-                  </Text>
-                  <Text style={[styles.perPersonSub, IOSType.tabular, { color: palette.heroTextMuted }]}>
-                    {formatCurrency(court.hourlyRate)} ÷ {participants} fő
-                  </Text>
-                </View>
+                <Text style={[styles.perPersonEyebrow, { color: palette.heroText }]}>
+                  Fejenként
+                </Text>
                 <View style={[styles.perPersonBadge, { backgroundColor: palette.accentSoft }]}>
                   <Text style={[styles.perPersonVal, IOSType.tabular, { color: palette.accent }]}>
                     ~{formatCurrency(perPerson)} / fő
@@ -407,11 +396,11 @@ export function BookingModal({
               <IOSBanner
                 tone="info"
                 icon="cash-outline"
-                text="Fizetés a helyszínen (online fizetés nincs)"
+                text="Fizetés a helyszínen"
               />
 
               <Text style={[styles.cancelRule, { color: palette.textMuted }]}>
-                A foglalás a kezdés előtt 24 óráig pontlevonás nélkül lemondható. 24 órán belüli lemondás: −10 pont.
+                24 órán kívül díjmentes • belül −10 pt
               </Text>
 
               {!limitCheck.allowed && limitCheck.reason ? (

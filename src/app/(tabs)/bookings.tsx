@@ -216,9 +216,7 @@ export default function BookingsScreen() {
                       styles.cancelHint,
                       { color: free ? palette.freeText : palette.closedText },
                     ]}>
-                    {free
-                      ? 'Díjmentes lemondás (24 órán kívül)'
-                      : '24 órán belül: lemondás −10 pont'}
+                    {free ? 'Díjmentes lemondás' : 'Késői lemondás (−10 pt)'}
                   </Text>
                 </View>
                 <IOSButton
@@ -254,11 +252,6 @@ export default function BookingsScreen() {
             <Text style={[IOSType.largeTitle, { color: palette.text }]}>
               {isReceptionist ? 'Napi nézet' : 'Foglalásaim'}
             </Text>
-            {isReceptionist ? (
-              <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
-                Sportközpont foglalások • Az élő GPS jelenlét és telefonos rögzítés a Sprint 2–3-ban érkezik.
-              </Text>
-            ) : null}
           </View>
 
           {/* 2-Tile Glass KPI Strip */}
@@ -307,11 +300,6 @@ export default function BookingsScreen() {
                 {segment === 'history' && !isReceptionist
                   ? 'Nincs lemondott foglalás'
                   : 'Nincs aktív foglalás'}
-              </Text>
-              <Text style={[styles.emptyBody, { color: palette.textMuted }]}>
-                {segment === 'history' && !isReceptionist
-                  ? 'A korábban lemondott vagy törölt foglalásaid itt jelennek meg.'
-                  : 'Az Időpontok fülön válassz szabad órát és foglalj pályát online.'}
               </Text>
             </IOSGroupedCard>
           ) : (
