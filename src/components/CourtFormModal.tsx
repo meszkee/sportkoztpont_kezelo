@@ -55,7 +55,7 @@ export function CourtFormModal({
   const { palette, isDark } = useAppPalette();
   const [name, setName] = useState('');
   const [sport, setSport] = useState<SportType>('foci');
-  const [hourlyRate, setHourlyRate] = useState('4500');
+  const [hourlyRate, setHourlyRate] = useState('3500');
   const [openHour, setOpenHour] = useState('7');
   const [closeHour, setCloseHour] = useState('22');
   const [capacity, setCapacity] = useState('10');
@@ -79,7 +79,7 @@ export function CourtFormModal({
     } else {
       setName('');
       setSport('foci');
-      setHourlyRate('4500');
+      setHourlyRate('3500');
       setOpenHour('7');
       setCloseHour('22');
       setCapacity('10');

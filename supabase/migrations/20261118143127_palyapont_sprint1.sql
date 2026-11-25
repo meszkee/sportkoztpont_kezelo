@@ -765,14 +765,14 @@ declare
 begin
   if not exists (select 1 from public.courts) then
     insert into public.courts (name, sport, hourly_rate, open_hour, close_hour, recommended_capacity, parent_court_id, is_divisible_parent)
-    values ('Nagyterem (Egész csarnok)', 'kezilabda', 6000, 7, 22, 14, null, true)
+    values ('Nagyterem (Egész csarnok)', 'kezilabda', 5000, 7, 22, 14, null, true)
     returning id into v_nagyterem_id;
 
     insert into public.courts (name, sport, hourly_rate, open_hour, close_hour, recommended_capacity, parent_court_id, is_divisible_parent)
     values
-      ('Nagyterem – Kosár A', 'kosarlabda', 3500, 7, 22, 10, v_nagyterem_id, false),
-      ('Nagyterem – Kosár B', 'kosarlabda', 3500, 7, 22, 10, v_nagyterem_id, false),
-      ('Műfüves Foci Pálya 1', 'foci', 4500, 8, 22, 12, null, false),
-      ('Vízilabda Medence', 'vizilabda', 7500, 6, 21, 14, null, false);
+      ('Nagyterem – Kosár A', 'kosarlabda', 3000, 7, 22, 10, v_nagyterem_id, false),
+      ('Nagyterem – Kosár B', 'kosarlabda', 3000, 7, 22, 10, v_nagyterem_id, false),
+      ('Műfüves Foci Pálya 1', 'foci', 3500, 8, 22, 12, null, false),
+      ('Vízilabda Medence', 'vizilabda', 6000, 6, 21, 14, null, false);
   end if;
 end $$;
