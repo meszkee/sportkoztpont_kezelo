@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -9,18 +8,10 @@ import {
   IOSGroupedCard,
   IOSSectionHeader,
 } from '@/components/ios/IOSPrimitives';
-import { SportIcon } from '@/components/SportIcon';
-import {
-  getGlassStyle,
-  getHeroScrimStyle,
-  IOSType,
-  Radius,
-  Space,
-} from '@/constants/designSystem';
-import { SPORT_IMAGES } from '@/constants/sportMedia';
+import { getGlassStyle, IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette } from '@/context/AppStoreContext';
 import { Booking, Court, CourtClosure } from '@/types/domain';
-import { formatCurrency, getSlotState, toDateKey } from '@/utils/bookingRules';
+import { getSlotState, toDateKey } from '@/utils/bookingRules';
 
 const WEEKDAYS_HU = ['H', 'K', 'Sz', 'Cs', 'P', 'Sz', 'V'];
 const MONTHS_HU = [
@@ -38,46 +29,47 @@ const MONTHS_HU = [
   'december',
 ];
 
-const HEADER_H = 72;
-const ROW_H = 48;
+const HEADER_H = 56;
+const ROW_H = 44;
 
 function parseDateKey(key: string): Date {
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
-interface DirectCalendarViewProps {
+export interface DateMetaItem {
+  dateKey: string;
+  dayShort: string;
+  dayNum: string | number;
+  monthShort: string;
+}
+
+interface CourtCalendarGridProps {
+  court: Court;
   courts: Court[];
-  filteredCourts: Court[];
   bookings: Booking[];
   closures: CourtClosure[];
   currentUserId: string | null;
-  dates: Array<{ dateKey: string; dayShort: string; dayNum: string | number; monthShort: string }>;
+  dates: DateMetaItem[];
   selectedDate: string;
   onSelectDate: (dateKey: string) => void;
-  onSelectSlot: (court: Court, hour: number) => void;
-  onInspectCourt: (courtId: string) => void;
 }
 
-export function DirectCalendarView({
+export function CourtCalendarGrid({
+  court,
   courts,
-  filteredCourts,
   bookings,
   closures,
   currentUserId,
   dates,
   selectedDate,
   onSelectDate,
-  onSelectSlot,
-  onInspectCourt,
-}: DirectCalendarViewProps) {
-  const { palette, isDark } = useAppPalette();
-  const [onlyFreeHours, setOnlyFreeHours] = useState(false);
+}: CourtCalendarGridProps) {
+  const { palette } = useAppPalette();
 
   const validDateSet = useMemo(() => new Set(dates.map((d) => d.dateKey)), [dates]);
   const todayKey = dates[0]?.dateKey ?? toDateKey(new Date());
 
-  // Build Monday-first calendar weeks covering the 14-day window
   const calendarWeeks = useMemo(() => {
     if (dates.length === 0) return [];
     const firstDate = parseDateKey(dates[0].dateKey);
@@ -133,337 +125,342 @@ export function DirectCalendarView({
     return `${first.getFullYear()}. ${MONTHS_HU[first.getMonth()].slice(0, 3)}. – ${MONTHS_HU[last.getMonth()].slice(0, 3)}.`;
   }, [dates]);
 
-  // Day status indicators across filteredCourts
   const dayIndicators = useMemo(() => {
-    const map: Record<string, { hasFree: boolean; hasOwn: boolean }> = {};
+    const map: Record<string, { hasFree: boolean; hasOwn: boolean; hasClosed: boolean }> = {};
     for (const d of dates) {
       let hasFree = false;
       let hasOwn = false;
-      for (const c of filteredCourts) {
-        for (let h = c.openHour; h < c.closeHour; h++) {
-          const s = getSlotState(c, d.dateKey, h, courts, bookings, closures, currentUserId);
-          if (s.kind === 'free' && !s.isPast) hasFree = true;
-          if (s.kind === 'own_booking') hasOwn = true;
-          if (hasFree && hasOwn) break;
-        }
+      let hasClosed = false;
+      for (let h = court.openHour; h < court.closeHour; h++) {
+        const s = getSlotState(court, d.dateKey, h, courts, bookings, closures, currentUserId);
+        if (s.kind === 'free' && !s.isPast) hasFree = true;
+        if (s.kind === 'own_booking') hasOwn = true;
+        if (s.kind === 'closed') hasClosed = true;
       }
-      map[d.dateKey] = { hasFree, hasOwn };
+      map[d.dateKey] = { hasFree, hasOwn, hasClosed };
     }
     return map;
-  }, [dates, filteredCourts, courts, bookings, closures, currentUserId]);
+  }, [dates, court, courts, bookings, closures, currentUserId]);
 
-  // Compute hour range across filteredCourts
+  return (
+    <IOSGroupedCard style={styles.calCard}>
+      <View style={styles.calHeader}>
+        <View style={styles.calTitleRow}>
+          <Ionicons name="calendar" size={16} color={palette.primaryText} />
+          <Text style={[styles.calMonthText, { color: palette.text }]}>{monthHeading}</Text>
+        </View>
+        {selectedDate !== todayKey ? (
+          <AnimatedPressable
+            onPress={() => onSelectDate(todayKey)}
+            accessibilityRole="button"
+            style={[
+              styles.todayPill,
+              { backgroundColor: palette.primarySoft, borderColor: palette.freeBorder },
+            ]}>
+            <Text style={[styles.todayPillText, { color: palette.primaryText }]}>Ma</Text>
+          </AnimatedPressable>
+        ) : (
+          <View
+            style={[
+              styles.todayPill,
+              { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+            ]}>
+            <Text style={[styles.todayPillText, { color: palette.textMuted }]}>14 nap</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.weekRow}>
+        {WEEKDAYS_HU.map((w, idx) => (
+          <View key={idx} style={styles.weekdayCell}>
+            <Text style={[styles.weekdayText, { color: palette.textMuted }]}>{w}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.weeksWrap}>
+        {calendarWeeks.map((week, wIdx) => (
+          <View key={wIdx} style={styles.weekRow}>
+            {week.map((cell) => {
+              const selected = cell.dateKey === selectedDate;
+              const meta = dayIndicators[cell.dateKey];
+              const hasFree = Boolean(meta?.hasFree);
+              const hasOwn = Boolean(meta?.hasOwn);
+              const hasClosed = Boolean(meta?.hasClosed);
+
+              return (
+                <View key={cell.dateKey} style={styles.dayCellOuter}>
+                  <AnimatedPressable
+                    disabled={!cell.inRange}
+                    onPress={() => onSelectDate(cell.dateKey)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected, disabled: !cell.inRange }}
+                    accessibilityLabel={`${cell.dateKey}`}
+                    style={[
+                      styles.dayCell,
+                      selected
+                        ? {
+                            backgroundColor: palette.heroBg,
+                            borderColor: palette.heroBorder,
+                            borderWidth: 1.5,
+                          }
+                        : cell.inRange
+                          ? {
+                              backgroundColor: palette.glassBgSubtle,
+                              borderColor: cell.isToday ? palette.primary : palette.glassStroke,
+                              borderWidth: 1,
+                            }
+                          : {
+                              backgroundColor: 'transparent',
+                              borderColor: 'transparent',
+                              borderWidth: 1,
+                              opacity: 0.35,
+                            },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.dayNum,
+                        IOSType.tabular,
+                        {
+                          color: selected
+                            ? '#FFFFFF'
+                            : cell.inRange
+                              ? palette.text
+                              : palette.textMuted,
+                        },
+                      ]}>
+                      {cell.dayNum}
+                    </Text>
+
+                    <View style={styles.dotRow}>
+                      {cell.inRange && hasFree ? (
+                        <View
+                          style={[
+                            styles.calDot,
+                            { backgroundColor: selected ? palette.accent : palette.freeDot },
+                          ]}
+                        />
+                      ) : null}
+                      {cell.inRange && hasOwn ? (
+                        <View
+                          style={[
+                            styles.calDot,
+                            { backgroundColor: selected ? '#93C5FD' : palette.ownDot },
+                          ]}
+                        />
+                      ) : null}
+                      {cell.inRange && !hasFree && hasClosed ? (
+                        <View
+                          style={[
+                            styles.calDot,
+                            { backgroundColor: palette.closedDot },
+                          ]}
+                        />
+                      ) : null}
+                    </View>
+                  </AnimatedPressable>
+                </View>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </IOSGroupedCard>
+  );
+}
+
+interface CourtWeekMatrixProps extends CourtCalendarGridProps {
+  onSelectSlot: (dateKey: string, hour: number) => void;
+}
+
+export function CourtWeekMatrix({
+  court,
+  courts,
+  bookings,
+  closures,
+  currentUserId,
+  dates,
+  selectedDate,
+  onSelectDate,
+  onSelectSlot,
+}: CourtWeekMatrixProps) {
+  const { palette, isDark } = useAppPalette();
+  const [onlyFreeHours, setOnlyFreeHours] = useState(false);
+
   const allHours = useMemo(() => {
-    if (filteredCourts.length === 0) return [];
-    let minH = 24;
-    let maxH = 0;
-    for (const c of filteredCourts) {
-      if (c.openHour < minH) minH = c.openHour;
-      if (c.closeHour > maxH) maxH = c.closeHour;
-    }
     const list: number[] = [];
-    for (let h = minH; h < maxH; h++) {
+    for (let h = court.openHour; h < court.closeHour; h++) {
       list.push(h);
     }
     return list;
-  }, [filteredCourts]);
+  }, [court.openHour, court.closeHour]);
 
-  // Precompute slot states for selectedDate
-  const slotMatrix = useMemo(() => {
-    const map: Record<string, ReturnType<typeof getSlotState> | null> = {};
-    for (const c of filteredCourts) {
+  const matrix = useMemo(() => {
+    const map: Record<string, ReturnType<typeof getSlotState>> = {};
+    for (const d of dates) {
       for (const h of allHours) {
-        const key = `${c.id}:${h}`;
-        if (h < c.openHour || h >= c.closeHour) {
-          map[key] = null;
-        } else {
-          map[key] = getSlotState(c, selectedDate, h, courts, bookings, closures, currentUserId);
-        }
+        map[`${d.dateKey}:${h}`] = getSlotState(
+          court,
+          d.dateKey,
+          h,
+          courts,
+          bookings,
+          closures,
+          currentUserId
+        );
       }
     }
     return map;
-  }, [filteredCourts, allHours, selectedDate, courts, bookings, closures, currentUserId]);
+  }, [dates, allHours, court, courts, bookings, closures, currentUserId]);
 
   const visibleHours = useMemo(() => {
     if (!onlyFreeHours) return allHours;
     return allHours.filter((h) =>
-      filteredCourts.some((c) => {
-        const s = slotMatrix[`${c.id}:${h}`];
+      dates.some((d) => {
+        const s = matrix[`${d.dateKey}:${h}`];
         return s && s.kind === 'free' && !s.isPast;
       })
     );
-  }, [onlyFreeHours, allHours, filteredCourts, slotMatrix]);
-
-  const selectedMeta = dates.find((d) => d.dateKey === selectedDate) ?? dates[0];
+  }, [onlyFreeHours, allHours, dates, matrix]);
 
   return (
-    <View style={styles.root}>
-      {/* 1. Monday–Sunday Calendar Grid Card */}
-      <FadeSlideIn duration={320} distance={12}>
-        <IOSGroupedCard style={styles.calCard}>
-          <View style={styles.calHeader}>
-            <View style={styles.calTitleRow}>
-              <Ionicons name="calendar" size={16} color={palette.primaryText} />
-              <Text style={[styles.calMonthText, { color: palette.text }]}>{monthHeading}</Text>
-            </View>
-            {selectedDate !== todayKey ? (
-              <AnimatedPressable
-                onPress={() => onSelectDate(todayKey)}
-                accessibilityRole="button"
-                style={[
-                  styles.todayPill,
-                  { backgroundColor: palette.primarySoft, borderColor: palette.freeBorder },
-                ]}>
-                <Text style={[styles.todayPillText, { color: palette.primaryText }]}>Ma</Text>
-              </AnimatedPressable>
-            ) : (
-              <View style={[styles.todayPill, { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke }]}>
-                <Text style={[styles.todayPillText, { color: palette.textMuted }]}>14 nap</Text>
+    <View style={styles.matrixSection}>
+      <IOSSectionHeader
+        title="14 napos órarend rács"
+        rightLabel={`${allHours.length} óra / nap`}
+      />
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.legendScroll}>
+        <AnimatedPressable
+          onPress={() => setOnlyFreeHours((v) => !v)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: onlyFreeHours }}
+          style={[
+            styles.freeTogglePill,
+            onlyFreeHours
+              ? { backgroundColor: palette.primary, borderColor: palette.primary }
+              : getGlassStyle(isDark, 'subtle'),
+          ]}>
+          <Ionicons
+            name={onlyFreeHours ? 'checkmark-circle' : 'filter-outline'}
+            size={13}
+            color={onlyFreeHours ? palette.onPrimary : palette.primaryText}
+          />
+          <Text
+            style={[
+              styles.freeToggleText,
+              { color: onlyFreeHours ? palette.onPrimary : palette.text },
+            ]}>
+            Csak szabad órák
+          </Text>
+        </AnimatedPressable>
+
+        <View style={styles.legendChip}>
+          <View style={[styles.legendDot, { backgroundColor: palette.freeDot }]} />
+          <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Szabad</Text>
+        </View>
+        <View style={styles.legendChip}>
+          <View style={[styles.legendDot, { backgroundColor: palette.ownDot }]} />
+          <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Saját</Text>
+        </View>
+        <View style={styles.legendChip}>
+          <View style={[styles.legendDot, { backgroundColor: palette.bookedDot }]} />
+          <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Foglalt</Text>
+        </View>
+        <View style={styles.legendChip}>
+          <View style={[styles.legendDot, { backgroundColor: palette.conflictDot }]} />
+          <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Ütköző</Text>
+        </View>
+        <View style={styles.legendChip}>
+          <View style={[styles.legendDot, { backgroundColor: palette.closedDot }]} />
+          <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Lezárva</Text>
+        </View>
+      </ScrollView>
+
+      {visibleHours.length === 0 ? (
+        <IOSGroupedCard style={styles.emptyBox}>
+          <Ionicons name="calendar-clear-outline" size={26} color={palette.textMuted} />
+          <Text style={[IOSType.headline, { color: palette.text }]}>
+            Nincs szabad óra ebben a nézetben
+          </Text>
+          <IOSButton
+            label="Minden óra mutatása"
+            compact
+            variant="tinted"
+            onPress={() => setOnlyFreeHours(false)}
+          />
+        </IOSGroupedCard>
+      ) : (
+        <FadeSlideIn triggerKey={`${court.id}-${onlyFreeHours}`} duration={280}>
+          <IOSGroupedCard style={styles.matrixCard}>
+            <View style={styles.matrixFlex}>
+              {/* Fixed Left Time Column */}
+              <View style={[styles.timeCol, { borderRightColor: palette.separator }]}>
+                <View style={[styles.timeHeaderCell, { borderBottomColor: palette.separator }]}>
+                  <Ionicons name="time-outline" size={14} color={palette.textMuted} />
+                  <Text style={[styles.timeHeaderText, { color: palette.textMuted }]}>Óra</Text>
+                </View>
+                {visibleHours.map((h) => (
+                  <View key={h} style={[styles.timeCell, { borderBottomColor: palette.separator }]}>
+                    <Text style={[styles.timeText, IOSType.tabular, { color: palette.text }]}>
+                      {String(h).padStart(2, '0')}:00
+                    </Text>
+                  </View>
+                ))}
               </View>
-            )}
-          </View>
 
-          {/* Weekday labels */}
-          <View style={styles.weekRow}>
-            {WEEKDAYS_HU.map((w, idx) => (
-              <View key={idx} style={styles.weekdayCell}>
-                <Text style={[styles.weekdayText, { color: palette.textMuted }]}>{w}</Text>
-              </View>
-            ))}
-          </View>
-
-          {/* Calendar weeks */}
-          <View style={styles.weeksWrap}>
-            {calendarWeeks.map((week, wIdx) => (
-              <View key={wIdx} style={styles.weekRow}>
-                {week.map((cell) => {
-                  const selected = cell.dateKey === selectedDate;
-                  const meta = dayIndicators[cell.dateKey];
-                  const hasFree = Boolean(meta?.hasFree);
-                  const hasOwn = Boolean(meta?.hasOwn);
-
-                  return (
-                    <View key={cell.dateKey} style={styles.dayCellOuter}>
-                      <AnimatedPressable
-                        disabled={!cell.inRange}
-                        onPress={() => onSelectDate(cell.dateKey)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected, disabled: !cell.inRange }}
-                        accessibilityLabel={`${cell.dateKey}`}
+              {/* Horizontally Scrollable Day Columns */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.daysScroll}>
+                <View style={styles.daysRow}>
+                  {dates.map((d, dIdx) => {
+                    const isSelectedDay = d.dateKey === selectedDate;
+                    return (
+                      <View
+                        key={d.dateKey}
                         style={[
-                          styles.dayCell,
-                          selected
-                            ? {
-                                backgroundColor: palette.heroBg,
-                                borderColor: palette.heroBorder,
-                                borderWidth: 1.5,
-                              }
-                            : cell.inRange
-                              ? {
-                                  backgroundColor: palette.glassBgSubtle,
-                                  borderColor: cell.isToday ? palette.primary : palette.glassStroke,
-                                  borderWidth: 1,
-                                }
-                              : {
-                                  backgroundColor: 'transparent',
-                                  borderColor: 'transparent',
-                                  borderWidth: 1,
-                                  opacity: 0.35,
-                                },
+                          styles.dayCol,
+                          dIdx > 0 && {
+                            borderLeftColor: palette.separator,
+                            borderLeftWidth: StyleSheet.hairlineWidth,
+                          },
                         ]}>
-                        <Text
+                        <AnimatedPressable
+                          onPress={() => onSelectDate(d.dateKey)}
+                          accessibilityRole="button"
                           style={[
-                            styles.dayNum,
-                            IOSType.tabular,
+                            styles.dayHeaderCell,
                             {
-                              color: selected
-                                ? '#FFFFFF'
-                                : cell.inRange
-                                  ? palette.text
-                                  : palette.textMuted,
+                              borderBottomColor: palette.separator,
+                              backgroundColor: isSelectedDay
+                                ? palette.heroBg
+                                : palette.glassBgSubtle,
                             },
                           ]}>
-                          {cell.dayNum}
-                        </Text>
-
-                        <View style={styles.dotRow}>
-                          {cell.inRange && hasFree ? (
-                            <View
-                              style={[
-                                styles.calDot,
-                                { backgroundColor: selected ? palette.accent : palette.freeDot },
-                              ]}
-                            />
-                          ) : null}
-                          {cell.inRange && hasOwn ? (
-                            <View
-                              style={[
-                                styles.calDot,
-                                { backgroundColor: selected ? '#93C5FD' : palette.ownDot },
-                              ]}
-                            />
-                          ) : null}
-                        </View>
-                      </AnimatedPressable>
-                    </View>
-                  );
-                })}
-              </View>
-            ))}
-          </View>
-        </IOSGroupedCard>
-      </FadeSlideIn>
-
-      {/* 2. Multi-Court Hourly Timetable Matrix */}
-      <View style={styles.matrixSection}>
-        <IOSSectionHeader
-          title={`Órarend • ${selectedMeta ? `${selectedMeta.dayShort}, ${selectedMeta.monthShort} ${selectedMeta.dayNum}.` : selectedDate}`}
-          rightLabel={`${filteredCourts.length} pálya`}
-        />
-
-        {/* Compact Filter + Legend Bar */}
-        <View style={styles.matrixToolbar}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.legendScroll}>
-            <AnimatedPressable
-              onPress={() => setOnlyFreeHours((v) => !v)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: onlyFreeHours }}
-              style={[
-                styles.freeTogglePill,
-                onlyFreeHours
-                  ? { backgroundColor: palette.primary, borderColor: palette.primary }
-                  : getGlassStyle(isDark, 'subtle'),
-              ]}>
-              <Ionicons
-                name={onlyFreeHours ? 'checkmark-circle' : 'filter-outline'}
-                size={13}
-                color={onlyFreeHours ? palette.onPrimary : palette.primaryText}
-              />
-              <Text
-                style={[
-                  styles.freeToggleText,
-                  { color: onlyFreeHours ? palette.onPrimary : palette.text },
-                ]}>
-                Csak szabad órák
-              </Text>
-            </AnimatedPressable>
-
-            <View style={styles.legendChip}>
-              <View style={[styles.legendDot, { backgroundColor: palette.freeDot }]} />
-              <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Szabad</Text>
-            </View>
-            <View style={styles.legendChip}>
-              <View style={[styles.legendDot, { backgroundColor: palette.ownDot }]} />
-              <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Saját</Text>
-            </View>
-            <View style={styles.legendChip}>
-              <View style={[styles.legendDot, { backgroundColor: palette.bookedDot }]} />
-              <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Foglalt</Text>
-            </View>
-            <View style={styles.legendChip}>
-              <View style={[styles.legendDot, { backgroundColor: palette.conflictDot }]} />
-              <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Ütköző</Text>
-            </View>
-            <View style={styles.legendChip}>
-              <View style={[styles.legendDot, { backgroundColor: palette.closedDot }]} />
-              <Text style={[styles.legendLabel, { color: palette.textSecondary }]}>Lezárva</Text>
-            </View>
-          </ScrollView>
-        </View>
-
-        {filteredCourts.length === 0 ? (
-          <IOSGroupedCard style={styles.emptyBox}>
-            <Ionicons name="search-outline" size={26} color={palette.textMuted} />
-            <Text style={[IOSType.headline, { color: palette.text }]}>Nincs ilyen sportágú pálya</Text>
-          </IOSGroupedCard>
-        ) : visibleHours.length === 0 ? (
-          <IOSGroupedCard style={styles.emptyBox}>
-            <Ionicons name="calendar-clear-outline" size={26} color={palette.textMuted} />
-            <Text style={[IOSType.headline, { color: palette.text }]}>
-              Nincs szabad óra ezen a napon
-            </Text>
-            <IOSButton
-              label="Minden óra mutatása"
-              compact
-              variant="tinted"
-              onPress={() => setOnlyFreeHours(false)}
-            />
-          </IOSGroupedCard>
-        ) : (
-          <FadeSlideIn triggerKey={`${selectedDate}-${onlyFreeHours}-${filteredCourts.length}`} duration={280}>
-            <IOSGroupedCard style={styles.matrixCard}>
-              <View style={styles.matrixFlex}>
-                {/* Fixed Left Time Column */}
-                <View style={[styles.timeCol, { borderRightColor: palette.separator }]}>
-                  <View style={[styles.timeHeaderCell, { borderBottomColor: palette.separator }]}>
-                    <Ionicons name="time-outline" size={14} color={palette.textMuted} />
-                    <Text style={[styles.timeHeaderText, { color: palette.textMuted }]}>Óra</Text>
-                  </View>
-                  {visibleHours.map((h) => (
-                    <View
-                      key={h}
-                      style={[styles.timeCell, { borderBottomColor: palette.separator }]}>
-                      <Text style={[styles.timeText, IOSType.tabular, { color: palette.text }]}>
-                        {String(h).padStart(2, '0')}:00
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-
-                {/* Scrollable Court Columns */}
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.courtsScroll}>
-                  <View style={styles.courtsRow}>
-                    {filteredCourts.map((court, cIdx) => (
-                      <View
-                        key={court.id}
-                        style={[
-                          styles.courtCol,
-                          cIdx > 0 && { borderLeftColor: palette.separator, borderLeftWidth: StyleSheet.hairlineWidth },
-                        ]}>
-                        {/* Photo-Backed Court Header Cell */}
-                        <AnimatedPressable
-                          onPress={() => onInspectCourt(court.id)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${court.name} részletek`}
-                          style={[styles.courtHeaderCell, { borderBottomColor: palette.separator }]}>
-                          <Image
-                            source={SPORT_IMAGES[court.sport]}
-                            style={StyleSheet.absoluteFill}
-                            contentFit="cover"
-                          />
-                          <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
-                          <View style={styles.courtHeaderTop}>
-                            <SportIcon sport={court.sport} size={13} color={palette.accent} />
-                            <Text style={[styles.courtHeaderRate, IOSType.tabular]}>
-                              {formatCurrency(court.hourlyRate)}
-                            </Text>
-                          </View>
-                          <Text style={styles.courtHeaderName} numberOfLines={2}>
-                            {court.name}
+                          <Text
+                            style={[
+                              styles.dayColWeekday,
+                              { color: isSelectedDay ? palette.accent : palette.textMuted },
+                            ]}>
+                            {d.dayShort}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.dayColDate,
+                              IOSType.tabular,
+                              { color: isSelectedDay ? '#FFFFFF' : palette.text },
+                            ]}>
+                            {d.monthShort} {d.dayNum}.
                           </Text>
                         </AnimatedPressable>
 
-                        {/* Hourly Cells */}
                         {visibleHours.map((h) => {
-                          const slot = slotMatrix[`${court.id}:${h}`];
-                          if (!slot) {
-                            return (
-                              <View
-                                key={h}
-                                style={[styles.slotCellOuter, { borderBottomColor: palette.separator }]}>
-                                <View style={styles.closedHourCell}>
-                                  <Text style={[styles.dashText, { color: palette.textMuted }]}>—</Text>
-                                </View>
-                              </View>
-                            );
-                          }
-
+                          const slot = matrix[`${d.dateKey}:${h}`];
                           const isBookable = slot.kind === 'free' && !slot.isPast;
 
                           let bg: string = palette.freeBg;
@@ -513,9 +510,9 @@ export function DirectCalendarView({
                               style={[styles.slotCellOuter, { borderBottomColor: palette.separator }]}>
                               <AnimatedPressable
                                 disabled={!isBookable}
-                                onPress={() => onSelectSlot(court, h)}
+                                onPress={() => onSelectSlot(d.dateKey, h)}
                                 accessibilityRole="button"
-                                accessibilityLabel={`${court.name} ${String(h).padStart(2, '0')}:00 ${label}`}
+                                accessibilityLabel={`${d.dateKey} ${String(h).padStart(2, '0')}:00 ${label}`}
                                 containerStyle={{ flex: 1 }}
                                 style={[
                                   styles.slotCellInner,
@@ -534,22 +531,19 @@ export function DirectCalendarView({
                           );
                         })}
                       </View>
-                    ))}
-                  </View>
-                </ScrollView>
-              </View>
-            </IOSGroupedCard>
-          </FadeSlideIn>
-        )}
-      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            </View>
+          </IOSGroupedCard>
+        </FadeSlideIn>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    gap: Space.md,
-  },
   calCard: {
     padding: Space.md,
     gap: Space.sm,
@@ -628,9 +622,6 @@ const styles = StyleSheet.create({
   matrixSection: {
     gap: 8,
   },
-  matrixToolbar: {
-    marginBottom: 2,
-  },
   legendScroll: {
     gap: 10,
     alignItems: 'center',
@@ -694,37 +685,30 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  courtsScroll: {
+  daysScroll: {
     flex: 1,
   },
-  courtsRow: {
+  daysRow: {
     flexDirection: 'row',
   },
-  courtCol: {
-    width: 120,
+  dayCol: {
+    width: 92,
   },
-  courtHeaderCell: {
+  dayHeaderCell: {
     height: HEADER_H,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    padding: 7,
-    justifyContent: 'space-between',
-    overflow: 'hidden',
-  },
-  courtHeaderTop: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 4,
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 4,
   },
-  courtHeaderRate: {
-    color: '#C8F135',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  courtHeaderName: {
-    color: '#FFFFFF',
+  dayColWeekday: {
     fontSize: 11,
-    lineHeight: 14,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  dayColDate: {
+    fontSize: 12,
     fontWeight: '800',
   },
   slotCellOuter: {
@@ -745,15 +729,6 @@ const styles = StyleSheet.create({
   slotCellText: {
     fontSize: 11,
     fontWeight: '700',
-  },
-  closedHourCell: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dashText: {
-    fontSize: 12,
-    fontWeight: '600',
   },
   emptyBox: {
     padding: Space.xl,

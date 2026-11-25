@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 
 import { BookingModal } from '@/components/BookingModal';
-import { DirectCalendarView } from '@/components/DirectCalendarView';
+import { CourtCalendarGrid, CourtWeekMatrix } from '@/components/DirectCalendarView';
 import {
   AnimatedPressable,
   FadeSlideIn,
@@ -78,16 +78,19 @@ export default function CalendarBookingScreen() {
 
   const dates = useMemo(() => getUpcomingDates(14), []);
   const [viewMode, setViewMode] = useState<'browse' | 'book'>('browse');
-  const [topTab, setTopTab] = useState<'courts' | 'calendar'>('courts');
+  const [bookViewMode, setBookViewMode] = useState<'calendar' | 'grid'>('calendar');
   const [selectedDate, setSelectedDate] = useState(dates[0].dateKey);
   const [sportFilter, setSportFilter] = useState<'all' | SportType>('all');
   const [selectedCourtId, setSelectedCourtId] = useState<string>(state.courts[0]?.id ?? '');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('all');
   const [onlyFree, setOnlyFree] = useState(false);
-  const [modalTarget, setModalTarget] = useState<{ court: Court; hour: number } | null>(null);
+  const [modalTarget, setModalTarget] = useState<{
+    court: Court;
+    dateKey: string;
+    hour: number;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Choreographed stage & hero animations
   const stageAnim = useRef(new Animated.Value(1)).current;
   const heroZoom = useRef(new Animated.Value(1)).current;
   const dockSlide = useRef(new Animated.Value(0)).current;
@@ -127,6 +130,7 @@ export default function CalendarBookingScreen() {
     }).start(() => {
       setSelectedCourtId(courtId);
       setPeriodFilter('all');
+      setBookViewMode('calendar');
       setViewMode('book');
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       heroZoom.setValue(1.12);
@@ -173,8 +177,6 @@ export default function CalendarBookingScreen() {
     });
   };
 
-  const activeDateMeta = dates.find((d) => d.dateKey === selectedDate) ?? dates[0];
-
   const slots: SlotState[] = useMemo(() => {
     if (!activeCourt) return [];
     const list: SlotState[] = [];
@@ -194,7 +196,6 @@ export default function CalendarBookingScreen() {
     return list;
   }, [activeCourt, selectedDate, state.courts, state.bookings, state.closures, currentUser]);
 
-  // Free slot counts per court for today / selectedDate
   const freeCountsByCourt = useMemo(() => {
     const map: Record<string, number> = {};
     for (const c of state.courts) {
@@ -216,32 +217,6 @@ export default function CalendarBookingScreen() {
     return map;
   }, [state.courts, selectedDate, state.bookings, state.closures, currentUser]);
 
-  // Availability dots across the 14-day strip for activeCourt
-  const dayHasFreeMap = useMemo(() => {
-    const map: Record<string, boolean> = {};
-    if (!activeCourt) return map;
-    for (const d of dates) {
-      let hasFree = false;
-      for (let h = activeCourt.openHour; h < activeCourt.closeHour; h++) {
-        const s = getSlotState(
-          activeCourt,
-          d.dateKey,
-          h,
-          state.courts,
-          state.bookings,
-          state.closures,
-          currentUser?.id ?? null
-        );
-        if (s.kind === 'free' && !s.isPast) {
-          hasFree = true;
-          break;
-        }
-      }
-      map[d.dateKey] = hasFree;
-    }
-    return map;
-  }, [activeCourt, dates, state.courts, state.bookings, state.closures, currentUser]);
-
   const limitCheck = currentUser
     ? checkUserBookingLimit(currentUser, state.bookings)
     : { allowed: true, activeCount: 0 };
@@ -262,6 +237,8 @@ export default function CalendarBookingScreen() {
       return true;
     });
   }, [slots, onlyFree, periodFilter]);
+
+  const activeDateMeta = dates.find((d) => d.dateKey === selectedDate) ?? dates[0];
 
   const isCompact = width < 430;
   const horizontalPad = isCompact ? 12 : Space.lg;
@@ -307,30 +284,15 @@ export default function CalendarBookingScreen() {
           {toast ? <IOSBanner tone="success" icon="checkmark-circle" text={toast} /> : null}
 
           {viewMode === 'browse' ? (
-            /* ================= STAGE 1: COURT GALLERY OR DIRECT CALENDAR ================= */
+            /* ================= STAGE 1: CLEAN COURT GALLERY ================= */
             <View style={styles.stageWrap}>
               <View style={styles.pageHeader}>
-                <Text style={[IOSType.largeTitle, { color: palette.text }]}>
-                  {topTab === 'calendar' ? 'Naptárnézet' : 'Válassz pályát'}
-                </Text>
+                <Text style={[IOSType.largeTitle, { color: palette.text }]}>Válassz pályát</Text>
                 <Text style={[IOSType.subhead, { color: palette.textMuted }]} numberOfLines={1}>
-                  {state.center.address} •{' '}
-                  {topTab === 'calendar'
-                    ? 'Válassz napot és kattints egy szabad órára'
-                    : 'Kattints egy pályára a foglaláshoz'}
+                  {state.center.address} • Kattints egy pályára a naptárnézethez
                 </Text>
               </View>
 
-              <IOSSegmentedControl<'courts' | 'calendar'>
-                value={topTab}
-                onChange={setTopTab}
-                options={[
-                  { value: 'courts', label: 'Pályák' },
-                  { value: 'calendar', label: 'Direkt naptár' },
-                ]}
-              />
-
-              {/* Single Sport Filter Pill Rail */}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -405,20 +367,7 @@ export default function CalendarBookingScreen() {
                 })}
               </ScrollView>
 
-              {topTab === 'calendar' ? (
-                <DirectCalendarView
-                  courts={state.courts}
-                  filteredCourts={filteredCourts}
-                  bookings={state.bookings}
-                  closures={state.closures}
-                  currentUserId={currentUser?.id ?? null}
-                  dates={dates}
-                  selectedDate={selectedDate}
-                  onSelectDate={setSelectedDate}
-                  onSelectSlot={(court, hour) => setModalTarget({ court, hour })}
-                  onInspectCourt={openCourtBooking}
-                />
-              ) : filteredCourts.length === 0 ? (
+              {filteredCourts.length === 0 ? (
                 <IOSGroupedCard style={styles.emptyBox}>
                   <Ionicons name="search-outline" size={28} color={palette.textMuted} />
                   <Text style={[IOSType.headline, { color: palette.text }]}>
@@ -460,7 +409,6 @@ export default function CalendarBookingScreen() {
                           />
                           <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
 
-                          {/* Top Row */}
                           <View style={styles.browseTop}>
                             <View
                               style={[
@@ -496,7 +444,6 @@ export default function CalendarBookingScreen() {
                             </View>
                           </View>
 
-                          {/* Bottom Frosted Dock */}
                           <View
                             style={[
                               styles.browseDock,
@@ -527,11 +474,7 @@ export default function CalendarBookingScreen() {
                               ) : null}
                             </View>
 
-                            <View
-                              style={[
-                                styles.goCircle,
-                                { backgroundColor: palette.accent },
-                              ]}>
+                            <View style={[styles.goCircle, { backgroundColor: palette.accent }]}>
                               <Ionicons
                                 name="arrow-forward"
                                 size={18}
@@ -547,9 +490,8 @@ export default function CalendarBookingScreen() {
               )}
             </View>
           ) : activeCourt ? (
-            /* ================= STAGE 2: FOCUSED COURT BOOKING VIEW ================= */
+            /* ================= STAGE 2: COURT HERO + DIRECT CALENDAR VIEWS ================= */
             <View style={styles.stageWrap}>
-              {/* Immersive Hero Photo Card */}
               <View
                 style={[
                   styles.bookHero,
@@ -658,301 +600,274 @@ export default function CalendarBookingScreen() {
                 />
               ) : null}
 
-              {/* Compact 14-Day Glass Date Strip */}
-              <View style={styles.section}>
-                <IOSSectionHeader
-                  title="Dátum"
-                  rightLabel={`${activeDateMeta.dayShort}, ${activeDateMeta.monthShort} ${activeDateMeta.dayNum}.`}
-                />
-                <IOSGroupedCard style={styles.dateStripCard}>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.dateScroll}>
-                    {dates.map((d) => {
-                      const active = d.dateKey === selectedDate;
-                      const hasFree = dayHasFreeMap[d.dateKey];
-                      return (
-                        <AnimatedPressable
-                          key={d.dateKey}
-                          onPress={() => setSelectedDate(d.dateKey)}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active }}
-                          accessibilityLabel={`${d.dayShort} ${d.monthShort} ${d.dayNum}`}
-                          style={[
-                            styles.dateItem,
-                            {
-                              backgroundColor: active
-                                ? palette.heroBg
-                                : palette.glassBgSubtle,
-                              borderColor: active
-                                ? palette.heroBorder
-                                : palette.glassStroke,
-                            },
-                          ]}>
-                          <Text
-                            style={[
-                              styles.dateDay,
-                              { color: active ? palette.accent : palette.textMuted },
-                            ]}>
-                            {d.dayShort}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.dateNum,
-                              IOSType.tabular,
-                              { color: active ? '#FFFFFF' : palette.text },
-                            ]}>
-                            {d.dayNum}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.dateMonth,
-                              { color: active ? palette.heroTextMuted : palette.textMuted },
-                            ]}>
-                            {d.monthShort}
-                          </Text>
-                          <View
-                            style={[
-                              styles.availDot,
-                              {
-                                backgroundColor: hasFree
-                                  ? active
-                                    ? palette.accent
-                                    : palette.freeDot
-                                  : 'transparent',
-                              },
-                            ]}
-                          />
-                        </AnimatedPressable>
-                      );
-                    })}
-                  </ScrollView>
-                </IOSGroupedCard>
-              </View>
+              {/* Calendar View Mode Switcher AFTER court selection */}
+              <IOSSegmentedControl<'calendar' | 'grid'>
+                value={bookViewMode}
+                onChange={setBookViewMode}
+                options={[
+                  { value: 'calendar', label: 'Naptár' },
+                  { value: 'grid', label: 'Órarend rács' },
+                ]}
+              />
 
-              {/* Single-Row Period + OnlyFree Filter Rail */}
-              <View style={styles.section}>
-                <IOSSectionHeader
-                  title="Órás idősávok"
-                  rightLabel={`${freeSlots.length} szabad`}
+              {bookViewMode === 'grid' ? (
+                <CourtWeekMatrix
+                  court={activeCourt}
+                  courts={state.courts}
+                  bookings={state.bookings}
+                  closures={state.closures}
+                  currentUserId={currentUser?.id ?? null}
+                  dates={dates}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  onSelectSlot={(dateKey, hour) => {
+                    setSelectedDate(dateKey);
+                    setModalTarget({ court: activeCourt, dateKey, hour });
+                  }}
                 />
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.hScroll}>
-                  {PERIOD_FILTERS.map((p) => {
-                    const active = periodFilter === p.id;
-                    return (
+              ) : (
+                <>
+                  {/* Direct Monday–Sunday Calendar Grid for Selected Court */}
+                  <CourtCalendarGrid
+                    court={activeCourt}
+                    courts={state.courts}
+                    bookings={state.bookings}
+                    closures={state.closures}
+                    currentUserId={currentUser?.id ?? null}
+                    dates={dates}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                  />
+
+                  {/* Single-Row Period + OnlyFree Filter Rail */}
+                  <View style={styles.section}>
+                    <IOSSectionHeader
+                      title={`Órás idősávok • ${activeDateMeta.dayShort}, ${activeDateMeta.monthShort} ${activeDateMeta.dayNum}.`}
+                      rightLabel={`${freeSlots.length} szabad`}
+                    />
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.hScroll}>
+                      {PERIOD_FILTERS.map((p) => {
+                        const active = periodFilter === p.id;
+                        return (
+                          <AnimatedPressable
+                            key={p.id}
+                            onPress={() => setPeriodFilter(p.id)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            style={[
+                              styles.periodPill,
+                              active
+                                ? {
+                                    backgroundColor: palette.heroBg,
+                                    borderColor: palette.heroBorder,
+                                    borderWidth: 1,
+                                  }
+                                : getGlassStyle(isDark, 'subtle'),
+                            ]}>
+                            <Text
+                              style={[
+                                styles.periodText,
+                                { color: active ? '#FFFFFF' : palette.textSecondary },
+                              ]}>
+                              {p.label}
+                            </Text>
+                          </AnimatedPressable>
+                        );
+                      })}
+
                       <AnimatedPressable
-                        key={p.id}
-                        onPress={() => setPeriodFilter(p.id)}
+                        onPress={() => setOnlyFree((v) => !v)}
                         accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
+                        accessibilityState={{ selected: onlyFree }}
                         style={[
                           styles.periodPill,
-                          active
+                          onlyFree
                             ? {
-                                backgroundColor: palette.heroBg,
-                                borderColor: palette.heroBorder,
+                                backgroundColor: palette.primary,
+                                borderColor: palette.primary,
                                 borderWidth: 1,
                               }
                             : getGlassStyle(isDark, 'subtle'),
                         ]}>
+                        <Ionicons
+                          name={onlyFree ? 'checkmark-circle' : 'filter-outline'}
+                          size={14}
+                          color={onlyFree ? palette.onPrimary : palette.primaryText}
+                        />
                         <Text
                           style={[
                             styles.periodText,
-                            { color: active ? '#FFFFFF' : palette.textSecondary },
+                            { color: onlyFree ? palette.onPrimary : palette.textSecondary },
                           ]}>
-                          {p.label}
+                          Csak szabad ({freeSlots.length})
                         </Text>
                       </AnimatedPressable>
-                    );
-                  })}
+                    </ScrollView>
+                  </View>
 
-                  <AnimatedPressable
-                    onPress={() => setOnlyFree((v) => !v)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: onlyFree }}
-                    style={[
-                      styles.periodPill,
-                      onlyFree
-                        ? {
-                            backgroundColor: palette.primary,
-                            borderColor: palette.primary,
-                            borderWidth: 1,
-                          }
-                        : getGlassStyle(isDark, 'subtle'),
-                    ]}>
-                    <Ionicons
-                      name={onlyFree ? 'checkmark-circle' : 'filter-outline'}
-                      size={14}
-                      color={onlyFree ? palette.onPrimary : palette.primaryText}
-                    />
-                    <Text
-                      style={[
-                        styles.periodText,
-                        { color: onlyFree ? palette.onPrimary : palette.textSecondary },
-                      ]}>
-                      Csak szabad ({freeSlots.length})
-                    </Text>
-                  </AnimatedPressable>
-                </ScrollView>
-              </View>
+                  {visibleSlots.length === 0 ? (
+                    <IOSGroupedCard style={styles.emptyBox}>
+                      <Ionicons name="calendar-clear-outline" size={28} color={palette.textMuted} />
+                      <Text style={[IOSType.headline, { color: palette.text }]}>
+                        Nincs megjeleníthető idősáv
+                      </Text>
+                      <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
+                        Válassz másik napszakot vagy dátumot.
+                      </Text>
+                      {onlyFree || periodFilter !== 'all' ? (
+                        <IOSButton
+                          label="Szűrők törlése"
+                          compact
+                          variant="tinted"
+                          onPress={() => {
+                            setOnlyFree(false);
+                            setPeriodFilter('all');
+                          }}
+                        />
+                      ) : null}
+                    </IOSGroupedCard>
+                  ) : (
+                    <View style={[styles.slotGrid, { gap: colGap }]}>
+                      {visibleSlots.map((slot, idx) => {
+                        const isBookable = slot.kind === 'free' && !slot.isPast;
 
-              {/* Uniform Full-Width Glass Slot Rows */}
-              {visibleSlots.length === 0 ? (
-                <IOSGroupedCard style={styles.emptyBox}>
-                  <Ionicons name="calendar-clear-outline" size={28} color={palette.textMuted} />
-                  <Text style={[IOSType.headline, { color: palette.text }]}>
-                    Nincs megjeleníthető idősáv
-                  </Text>
-                  <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
-                    Válassz másik napszakot vagy dátumot.
-                  </Text>
-                  {(onlyFree || periodFilter !== 'all') ? (
-                    <IOSButton
-                      label="Szűrők törlése"
-                      compact
-                      variant="tinted"
-                      onPress={() => {
-                        setOnlyFree(false);
-                        setPeriodFilter('all');
-                      }}
-                    />
-                  ) : null}
-                </IOSGroupedCard>
-              ) : (
-                <View style={[styles.slotGrid, { gap: colGap }]}>
-                  {visibleSlots.map((slot, idx) => {
-                    const isBookable = slot.kind === 'free' && !slot.isPast;
+                        let dotColor: string = palette.freeDot;
+                        let iconBg: string = palette.freeBg;
+                        let fg: string = palette.freeText;
+                        let borderCol: string = palette.freeBorder;
+                        let statusLabel = 'Szabad';
+                        let icon: keyof typeof Ionicons.glyphMap = 'checkmark-circle';
 
-                    let dotColor: string = palette.freeDot;
-                    let iconBg: string = palette.freeBg;
-                    let fg: string = palette.freeText;
-                    let borderCol: string = palette.freeBorder;
-                    let statusLabel = 'Szabad';
-                    let icon: keyof typeof Ionicons.glyphMap = 'checkmark-circle';
+                        if (slot.kind === 'own_booking') {
+                          dotColor = palette.ownDot;
+                          iconBg = palette.ownBg;
+                          fg = palette.ownText;
+                          borderCol = palette.ownBorder;
+                          statusLabel = 'Saját foglalás';
+                          icon = 'person-circle';
+                        } else if (slot.kind === 'booked') {
+                          dotColor = palette.bookedDot;
+                          iconBg = palette.bookedBg;
+                          fg = palette.bookedText;
+                          borderCol = palette.bookedBorder;
+                          statusLabel = 'Foglalt';
+                          icon = 'close-circle';
+                        } else if (slot.kind === 'conflict_parent') {
+                          dotColor = palette.conflictDot;
+                          iconBg = palette.conflictBg;
+                          fg = palette.conflictText;
+                          borderCol = palette.conflictBorder;
+                          statusLabel = `Egész terem foglalt (${slot.conflictCourtName ?? 'Főterem'})`;
+                          icon = 'git-branch';
+                        } else if (slot.kind === 'conflict_child') {
+                          dotColor = palette.conflictDot;
+                          iconBg = palette.conflictBg;
+                          fg = palette.conflictText;
+                          borderCol = palette.conflictBorder;
+                          statusLabel = `Részpálya foglalt (${slot.conflictCourtName ?? 'Részpálya'})`;
+                          icon = 'git-branch';
+                        } else if (slot.kind === 'closed') {
+                          dotColor = palette.closedDot;
+                          iconBg = palette.closedBg;
+                          fg = palette.closedText;
+                          borderCol = palette.closedBorder;
+                          statusLabel = `Lezárva: ${slot.closure?.reason ?? 'Karbantartás'}`;
+                          icon = 'lock-closed';
+                        } else if (slot.isPast) {
+                          dotColor = palette.surfaceMuted;
+                          iconBg = palette.glassBgSubtle;
+                          fg = palette.textMuted;
+                          borderCol = palette.glassStroke;
+                          statusLabel = 'Elmúlt időpont';
+                          icon = 'time-outline';
+                        }
 
-                    if (slot.kind === 'own_booking') {
-                      dotColor = palette.ownDot;
-                      iconBg = palette.ownBg;
-                      fg = palette.ownText;
-                      borderCol = palette.ownBorder;
-                      statusLabel = 'Saját foglalás';
-                      icon = 'person-circle';
-                    } else if (slot.kind === 'booked') {
-                      dotColor = palette.bookedDot;
-                      iconBg = palette.bookedBg;
-                      fg = palette.bookedText;
-                      borderCol = palette.bookedBorder;
-                      statusLabel = 'Foglalt';
-                      icon = 'close-circle';
-                    } else if (slot.kind === 'conflict_parent') {
-                      dotColor = palette.conflictDot;
-                      iconBg = palette.conflictBg;
-                      fg = palette.conflictText;
-                      borderCol = palette.conflictBorder;
-                      statusLabel = `Egész terem foglalt (${slot.conflictCourtName ?? 'Főterem'})`;
-                      icon = 'git-branch';
-                    } else if (slot.kind === 'conflict_child') {
-                      dotColor = palette.conflictDot;
-                      iconBg = palette.conflictBg;
-                      fg = palette.conflictText;
-                      borderCol = palette.conflictBorder;
-                      statusLabel = `Részpálya foglalt (${slot.conflictCourtName ?? 'Részpálya'})`;
-                      icon = 'git-branch';
-                    } else if (slot.kind === 'closed') {
-                      dotColor = palette.closedDot;
-                      iconBg = palette.closedBg;
-                      fg = palette.closedText;
-                      borderCol = palette.closedBorder;
-                      statusLabel = `Lezárva: ${slot.closure?.reason ?? 'Karbantartás'}`;
-                      icon = 'lock-closed';
-                    } else if (slot.isPast) {
-                      dotColor = palette.surfaceMuted;
-                      iconBg = palette.glassBgSubtle;
-                      fg = palette.textMuted;
-                      borderCol = palette.glassStroke;
-                      statusLabel = 'Elmúlt időpont';
-                      icon = 'time-outline';
-                    }
-
-                    return (
-                      <FadeSlideIn
-                        key={`${activeCourt.id}-${selectedDate}-${periodFilter}-${onlyFree}-${slot.hour}`}
-                        delay={Math.min(idx * 30, 300)}
-                        duration={300}
-                        distance={14}
-                        scaleFrom={0.98}
-                        style={{ width: slotCardWidth }}>
-                        <AnimatedPressable
-                          disabled={!isBookable}
-                          onPress={() => setModalTarget({ court: activeCourt, hour: slot.hour })}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${formatHourRange(slot.hour)}, ${statusLabel}`}
-                          style={[
-                            styles.slotRow,
-                            getGlassStyle(isDark, isBookable ? 'strong' : 'subtle'),
-                            {
-                              borderColor: isBookable ? borderCol : palette.glassStroke,
-                              opacity: slot.isPast && slot.kind === 'free' ? 0.54 : 1,
-                            },
-                          ]}>
-                          <View style={[styles.slotBar, { backgroundColor: dotColor }]} />
-                          <View style={[styles.slotIconCircle, { backgroundColor: iconBg }]}>
-                            <Ionicons name={icon} size={17} color={fg} />
-                          </View>
-
-                          <View style={styles.slotCenter}>
-                            <Text
+                        return (
+                          <FadeSlideIn
+                            key={`${activeCourt.id}-${selectedDate}-${periodFilter}-${onlyFree}-${slot.hour}`}
+                            delay={Math.min(idx * 30, 300)}
+                            duration={300}
+                            distance={14}
+                            scaleFrom={0.98}
+                            style={{ width: slotCardWidth }}>
+                            <AnimatedPressable
+                              disabled={!isBookable}
+                              onPress={() =>
+                                setModalTarget({
+                                  court: activeCourt,
+                                  dateKey: selectedDate,
+                                  hour: slot.hour,
+                                })
+                              }
+                              accessibilityRole="button"
+                              accessibilityLabel={`${formatHourRange(slot.hour)}, ${statusLabel}`}
                               style={[
-                                styles.slotTime,
-                                IOSType.tabular,
+                                styles.slotRow,
+                                getGlassStyle(isDark, isBookable ? 'strong' : 'subtle'),
                                 {
-                                  color:
-                                    slot.isPast && slot.kind === 'free'
-                                      ? palette.textMuted
-                                      : palette.text,
+                                  borderColor: isBookable ? borderCol : palette.glassStroke,
+                                  opacity: slot.isPast && slot.kind === 'free' ? 0.54 : 1,
                                 },
                               ]}>
-                              {formatHourRange(slot.hour)}
-                            </Text>
-                            <Text style={[styles.slotStatus, { color: fg }]} numberOfLines={1}>
-                              {statusLabel}
-                            </Text>
-                          </View>
+                              <View style={[styles.slotBar, { backgroundColor: dotColor }]} />
+                              <View style={[styles.slotIconCircle, { backgroundColor: iconBg }]}>
+                                <Ionicons name={icon} size={17} color={fg} />
+                              </View>
 
-                          {isBookable ? (
-                            <View style={styles.slotRight}>
-                              <Text
-                                style={[
-                                  styles.slotPrice,
-                                  IOSType.tabular,
-                                  { color: palette.text },
-                                ]}>
-                                {formatCurrency(activeCourt.hourlyRate)}
-                              </Text>
-                              <View
-                                style={[
-                                  styles.bookChip,
-                                  { backgroundColor: palette.primary },
-                                ]}>
+                              <View style={styles.slotCenter}>
                                 <Text
                                   style={[
-                                    styles.bookChipText,
-                                    { color: palette.onPrimary },
+                                    styles.slotTime,
+                                    IOSType.tabular,
+                                    {
+                                      color:
+                                        slot.isPast && slot.kind === 'free'
+                                          ? palette.textMuted
+                                          : palette.text,
+                                    },
                                   ]}>
-                                  Foglalás
+                                  {formatHourRange(slot.hour)}
+                                </Text>
+                                <Text style={[styles.slotStatus, { color: fg }]} numberOfLines={1}>
+                                  {statusLabel}
                                 </Text>
                               </View>
-                            </View>
-                          ) : null}
-                        </AnimatedPressable>
-                      </FadeSlideIn>
-                    );
-                  })}
-                </View>
+
+                              {isBookable ? (
+                                <View style={styles.slotRight}>
+                                  <Text
+                                    style={[
+                                      styles.slotPrice,
+                                      IOSType.tabular,
+                                      { color: palette.text },
+                                    ]}>
+                                    {formatCurrency(activeCourt.hourlyRate)}
+                                  </Text>
+                                  <View
+                                    style={[
+                                      styles.bookChip,
+                                      { backgroundColor: palette.primary },
+                                    ]}>
+                                    <Text
+                                      style={[
+                                        styles.bookChipText,
+                                        { color: palette.onPrimary },
+                                      ]}>
+                                      Foglalás
+                                    </Text>
+                                  </View>
+                                </View>
+                              ) : null}
+                            </AnimatedPressable>
+                          </FadeSlideIn>
+                        );
+                      })}
+                    </View>
+                  )}
+                </>
               )}
             </View>
           ) : null}
@@ -962,7 +877,7 @@ export default function CalendarBookingScreen() {
       <BookingModal
         visible={modalTarget !== null}
         court={modalTarget?.court ?? null}
-        dateKey={selectedDate}
+        dateKey={modalTarget?.dateKey ?? selectedDate}
         hour={modalTarget?.hour ?? null}
         onClose={() => setModalTarget(null)}
         onSuccess={(msg) => setToast(msg)}
@@ -1154,40 +1069,6 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: 6,
-  },
-  dateStripCard: {
-    paddingVertical: Space.sm,
-  },
-  dateScroll: {
-    paddingHorizontal: Space.sm,
-    gap: 8,
-  },
-  dateItem: {
-    width: 52,
-    paddingVertical: 7,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  dateDay: {
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-  },
-  dateNum: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  dateMonth: {
-    fontSize: 10,
-    fontWeight: '500',
-  },
-  availDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    marginTop: 2,
   },
   periodPill: {
     minHeight: 36,
