@@ -65,10 +65,14 @@ export function BookingModal({
   const [participants, setParticipants] = useState(10);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmedSummary, setConfirmedSummary] = useState<string | null>(null);
 
   const entrance = useRef(new Animated.Value(0)).current;
   const photoZoom = useRef(new Animated.Value(1.08)).current;
   const pricePop = useRef(new Animated.Value(1)).current;
+  const celebrateScale = useRef(new Animated.Value(0.3)).current;
+  const ringScale = useRef(new Animated.Value(0.7)).current;
+  const ringOpacity = useRef(new Animated.Value(0.75)).current;
 
   useEffect(() => {
     if (court) {
@@ -76,12 +80,13 @@ export function BookingModal({
     }
     setError(null);
     setSubmitting(false);
+    setConfirmedSummary(null);
   }, [court, visible]);
 
   useEffect(() => {
     if (visible && court && hour !== null) {
       entrance.setValue(0);
-      photoZoom.setValue(1.09);
+      photoZoom.setValue(1.1);
       Animated.parallel([
         Animated.spring(entrance, {
           toValue: 1,
@@ -91,7 +96,7 @@ export function BookingModal({
         }),
         Animated.timing(photoZoom, {
           toValue: 1,
-          duration: 520,
+          duration: 540,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: USE_NATIVE_DRIVER,
         }),
@@ -100,7 +105,7 @@ export function BookingModal({
   }, [visible, court, hour, entrance, photoZoom]);
 
   useEffect(() => {
-    pricePop.setValue(0.96);
+    pricePop.setValue(0.95);
     Animated.spring(pricePop, {
       toValue: 1,
       useNativeDriver: USE_NATIVE_DRIVER,
@@ -119,6 +124,18 @@ export function BookingModal({
   const perPerson = Math.round(court.hourlyRate / Math.max(1, participants));
   const { parentCourt, childCourts } = getRelatedCourtIds(court, state.courts);
 
+  const animateAndClose = (afterClose?: () => void) => {
+    Animated.timing(entrance, {
+      toValue: 0,
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start(() => {
+      onClose();
+      afterClose?.();
+    });
+  };
+
   const handleConfirm = async () => {
     setError(null);
     setSubmitting(true);
@@ -128,8 +145,37 @@ export function BookingModal({
         setError(res.error ?? 'Sikertelen foglalás.');
         return;
       }
-      onSuccess(`${court.name} lefoglalva (${dateKey}, ${formatHourRange(hour)}).`);
-      onClose();
+
+      const msg = `${court.name} lefoglalva (${dateKey}, ${formatHourRange(hour)}).`;
+      setConfirmedSummary(msg);
+      celebrateScale.setValue(0.3);
+      ringScale.setValue(0.7);
+      ringOpacity.setValue(0.75);
+
+      Animated.parallel([
+        Animated.spring(celebrateScale, {
+          toValue: 1,
+          useNativeDriver: USE_NATIVE_DRIVER,
+          speed: 16,
+          bounciness: 10,
+        }),
+        Animated.timing(ringScale, {
+          toValue: 1.55,
+          duration: 620,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.timing(ringOpacity, {
+          toValue: 0,
+          duration: 620,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+      ]).start();
+
+      setTimeout(() => {
+        animateAndClose(() => onSuccess(msg));
+      }, 880);
     } finally {
       setSubmitting(false);
     }
@@ -137,7 +183,7 @@ export function BookingModal({
 
   const sheetTranslateY = entrance.interpolate({
     inputRange: [0, 1],
-    outputRange: [64, 0],
+    outputRange: [68, 0],
   });
   const sheetScale = entrance.interpolate({
     inputRange: [0, 1],
@@ -145,7 +191,11 @@ export function BookingModal({
   });
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="fade"
+      transparent
+      onRequestClose={() => animateAndClose()}>
       <View style={[styles.overlay, { backgroundColor: palette.scrim }, getWebBlurStyle(12)]}>
         <Animated.View
           style={[
@@ -154,7 +204,7 @@ export function BookingModal({
             {
               opacity: entrance.interpolate({
                 inputRange: [0, 1],
-                outputRange: [0.3, 1],
+                outputRange: [0.25, 1],
               }),
               transform: [{ translateY: sheetTranslateY }, { scale: sheetScale }],
             },
@@ -191,7 +241,7 @@ export function BookingModal({
               </View>
 
               <AnimatedPressable
-                onPress={onClose}
+                onPress={() => animateAndClose()}
                 accessibilityRole="button"
                 accessibilityLabel="Bezárás"
                 style={[
@@ -237,119 +287,149 @@ export function BookingModal({
             </View>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body}>
-            {/* Divisible hall explanation (US-12) */}
-            {parentCourt || childCourts.length > 0 ? (
+          {confirmedSummary ? (
+            <View style={styles.celebrateWrap}>
+              <View style={styles.celebrateBadgeHost}>
+                <Animated.View
+                  style={[
+                    styles.celebrateHalo,
+                    {
+                      borderColor: palette.accent,
+                      opacity: ringOpacity,
+                      transform: [{ scale: ringScale }],
+                    },
+                  ]}
+                />
+                <Animated.View
+                  style={[
+                    styles.celebrateCircle,
+                    {
+                      backgroundColor: palette.accent,
+                      transform: [{ scale: celebrateScale }],
+                    },
+                  ]}>
+                  <Ionicons name="checkmark" size={34} color={palette.accentText} />
+                </Animated.View>
+              </View>
+              <Text style={[IOSType.title2, { color: palette.text, textAlign: 'center' }]}>
+                Foglalás rögzítve!
+              </Text>
+              <Text style={[IOSType.subhead, { color: palette.textMuted, textAlign: 'center' }]}>
+                {confirmedSummary}
+              </Text>
+            </View>
+          ) : (
+            <ScrollView contentContainerStyle={styles.body}>
+              {parentCourt || childCourts.length > 0 ? (
+                <IOSBanner
+                  tone="info"
+                  icon="git-branch-outline"
+                  text={
+                    parentCourt
+                      ? `Részpálya (${parentCourt.name} része). A többi részpálya továbbra is szabad marad másoknak.`
+                      : `Osztható egész terem: a foglalás idejére a részpályák (${childCourts.map((c) => c.name).join(', ')}) nem foglalhatók.`
+                  }
+                />
+              ) : null}
+
+              <IOSGroupedCard>
+                <View style={styles.priceRow}>
+                  <Text style={[IOSType.callout, { color: palette.textSecondary }]}>Óradíj</Text>
+                  <Text style={[styles.priceValue, IOSType.tabular, { color: palette.text }]}>
+                    {formatCurrency(court.hourlyRate)}
+                  </Text>
+                </View>
+
+                <IOSSeparator inset={Space.lg} />
+
+                <View style={styles.priceRow}>
+                  <View style={styles.stepperLabelWrap}>
+                    <Text style={[IOSType.callout, { color: palette.textSecondary }]}>
+                      Létszám
+                    </Text>
+                    <Text style={[IOSType.caption, { color: palette.textMuted }]}>
+                      Fejenkénti összeghez
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.stepperPill,
+                      { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                    ]}>
+                    <Pressable
+                      onPress={() => setParticipants((p) => Math.max(1, p - 1))}
+                      accessibilityRole="button"
+                      accessibilityLabel="Létszám csökkentése"
+                      style={({ pressed }) => [styles.stepBtn, { opacity: pressed ? 0.55 : 1 }]}>
+                      <Ionicons name="remove" size={18} color={palette.primaryText} />
+                    </Pressable>
+                    <View style={[styles.stepDivider, { backgroundColor: palette.separator }]} />
+                    <Text style={[styles.stepVal, IOSType.tabular, { color: palette.text }]}>
+                      {participants} fő
+                    </Text>
+                    <View style={[styles.stepDivider, { backgroundColor: palette.separator }]} />
+                    <Pressable
+                      onPress={() => setParticipants((p) => Math.min(30, p + 1))}
+                      accessibilityRole="button"
+                      accessibilityLabel="Létszám növelése"
+                      style={({ pressed }) => [styles.stepBtn, { opacity: pressed ? 0.55 : 1 }]}>
+                      <Ionicons name="add" size={18} color={palette.primaryText} />
+                    </Pressable>
+                  </View>
+                </View>
+              </IOSGroupedCard>
+
+              <Animated.View
+                style={[
+                  styles.perPersonCard,
+                  {
+                    backgroundColor: palette.heroBg,
+                    borderColor: palette.heroBorder,
+                    transform: [{ scale: pricePop }],
+                  },
+                ]}>
+                <View style={styles.perPersonLeft}>
+                  <Text style={[styles.perPersonEyebrow, { color: palette.heroTextMuted }]}>
+                    FEJENKÉNTI RÉSZVÉTELI DÍJ
+                  </Text>
+                  <Text style={[styles.perPersonSub, IOSType.tabular, { color: palette.heroTextMuted }]}>
+                    {formatCurrency(court.hourlyRate)} ÷ {participants} fő
+                  </Text>
+                </View>
+                <View style={[styles.perPersonBadge, { backgroundColor: palette.accentSoft }]}>
+                  <Text style={[styles.perPersonVal, IOSType.tabular, { color: palette.accent }]}>
+                    ~{formatCurrency(perPerson)} / fő
+                  </Text>
+                </View>
+              </Animated.View>
+
               <IOSBanner
                 tone="info"
-                icon="git-branch-outline"
-                text={
-                  parentCourt
-                    ? `Részpálya (${parentCourt.name} része). A többi részpálya továbbra is szabad marad másoknak.`
-                    : `Osztható egész terem: a foglalás idejére a részpályák (${childCourts.map((c) => c.name).join(', ')}) nem foglalhatók.`
-                }
+                icon="cash-outline"
+                text="Fizetés a helyszínen (online fizetés nincs)"
               />
-            ) : null}
 
-            {/* Pricing & Stepper Glass Card */}
-            <IOSGroupedCard>
-              <View style={styles.priceRow}>
-                <Text style={[IOSType.callout, { color: palette.textSecondary }]}>Óradíj</Text>
-                <Text style={[styles.priceValue, IOSType.tabular, { color: palette.text }]}>
-                  {formatCurrency(court.hourlyRate)}
-                </Text>
-              </View>
+              <Text style={[styles.cancelRule, { color: palette.textMuted }]}>
+                A foglalás a kezdés előtt 24 óráig pontlevonás nélkül lemondható. 24 órán belüli lemondás: −10 pont.
+              </Text>
 
-              <IOSSeparator inset={Space.lg} />
+              {!limitCheck.allowed && limitCheck.reason ? (
+                <IOSBanner tone="danger" text={limitCheck.reason} />
+              ) : null}
 
-              <View style={styles.priceRow}>
-                <View style={styles.stepperLabelWrap}>
-                  <Text style={[IOSType.callout, { color: palette.textSecondary }]}>
-                    Tervezett létszám
-                  </Text>
-                  <Text style={[IOSType.caption, { color: palette.textMuted }]}>
-                    Fejenkénti összeg számításához
-                  </Text>
-                </View>
+              {error ? <IOSBanner tone="danger" text={error} /> : null}
 
-                <View
-                  style={[
-                    styles.stepperPill,
-                    { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
-                  ]}>
-                  <Pressable
-                    onPress={() => setParticipants((p) => Math.max(1, p - 1))}
-                    accessibilityRole="button"
-                    accessibilityLabel="Létszám csökkentése"
-                    style={({ pressed }) => [styles.stepBtn, { opacity: pressed ? 0.55 : 1 }]}>
-                    <Ionicons name="remove" size={18} color={palette.primaryText} />
-                  </Pressable>
-                  <View style={[styles.stepDivider, { backgroundColor: palette.separator }]} />
-                  <Text style={[styles.stepVal, IOSType.tabular, { color: palette.text }]}>
-                    {participants} fő
-                  </Text>
-                  <View style={[styles.stepDivider, { backgroundColor: palette.separator }]} />
-                  <Pressable
-                    onPress={() => setParticipants((p) => Math.min(30, p + 1))}
-                    accessibilityRole="button"
-                    accessibilityLabel="Létszám növelése"
-                    style={({ pressed }) => [styles.stepBtn, { opacity: pressed ? 0.55 : 1 }]}>
-                    <Ionicons name="add" size={18} color={palette.primaryText} />
-                  </Pressable>
-                </View>
-              </View>
-            </IOSGroupedCard>
-
-            {/* Animated Per-Person Highlight Box */}
-            <Animated.View
-              style={[
-                styles.perPersonCard,
-                {
-                  backgroundColor: palette.heroBg,
-                  borderColor: palette.heroBorder,
-                  transform: [{ scale: pricePop }],
-                },
-              ]}>
-              <View style={styles.perPersonLeft}>
-                <Text style={[styles.perPersonEyebrow, { color: palette.heroTextMuted }]}>
-                  FEJENKÉNTI RÉSZVÉTELI DÍJ
-                </Text>
-                <Text style={[styles.perPersonSub, IOSType.tabular, { color: palette.heroTextMuted }]}>
-                  {formatCurrency(court.hourlyRate)} ÷ {participants} fő
-                </Text>
-              </View>
-              <View style={[styles.perPersonBadge, { backgroundColor: palette.accentSoft }]}>
-                <Text style={[styles.perPersonVal, IOSType.tabular, { color: palette.accent }]}>
-                  ~{formatCurrency(perPerson)} / fő
-                </Text>
-              </View>
-            </Animated.View>
-
-            <IOSBanner
-              tone="info"
-              icon="cash-outline"
-              text="Fizetés a helyszínen (online fizetés nincs)"
-            />
-
-            <Text style={[styles.cancelRule, { color: palette.textMuted }]}>
-              A foglalás a kezdés előtt 24 óráig pontlevonás nélkül lemondható. 24 órán belüli lemondás: −10 pont.
-            </Text>
-
-            {!limitCheck.allowed && limitCheck.reason ? (
-              <IOSBanner tone="danger" text={limitCheck.reason} />
-            ) : null}
-
-            {error ? <IOSBanner tone="danger" text={error} /> : null}
-
-            <IOSButton
-              label={submitting ? 'Mentés...' : 'Foglalás véglegesítése'}
-              icon="checkmark-circle-outline"
-              loading={submitting}
-              disabled={!limitCheck.allowed || submitting}
-              fullWidth
-              onPress={handleConfirm}
-            />
-          </ScrollView>
+              <IOSButton
+                label={submitting ? 'Mentés...' : 'Foglalás véglegesítése'}
+                icon="checkmark-circle-outline"
+                loading={submitting}
+                disabled={!limitCheck.allowed || submitting}
+                fullWidth
+                onPress={handleConfirm}
+              />
+            </ScrollView>
+          )}
         </Animated.View>
       </View>
     </Modal>
@@ -371,9 +451,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   heroWrap: {
-    height: 184,
+    height: 168,
     justifyContent: 'space-between',
-    padding: Space.lg,
+    padding: Space.md,
     overflow: 'hidden',
   },
   heroTopBar: {
@@ -404,19 +484,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heroBottom: {
-    gap: 4,
+    gap: 3,
   },
   heroTagline: {
     color: 'rgba(255, 255, 255, 0.78)',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
   },
   heroTitle: {
     color: '#FFFFFF',
-    fontSize: 22,
-    lineHeight: 26,
+    fontSize: 20,
+    lineHeight: 24,
     fontWeight: '800',
-    letterSpacing: -0.4,
+    letterSpacing: -0.35,
   },
   slotBadgeRow: {
     flexDirection: 'row',
@@ -448,6 +528,32 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  celebrateWrap: {
+    paddingVertical: 48,
+    paddingHorizontal: Space.xl,
+    alignItems: 'center',
+    gap: Space.md,
+  },
+  celebrateBadgeHost: {
+    width: 84,
+    height: 84,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  celebrateHalo: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 3,
+  },
+  celebrateCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   body: {
     padding: Space.lg,
     paddingBottom: Space.xxl,
@@ -457,8 +563,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Space.lg,
-    paddingVertical: 14,
+    paddingHorizontal: Space.md,
+    paddingVertical: 13,
     gap: Space.sm,
   },
   priceValue: {
@@ -477,8 +583,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   stepBtn: {
-    width: 42,
-    height: 40,
+    width: 40,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -487,17 +593,17 @@ const styles = StyleSheet.create({
     height: 22,
   },
   stepVal: {
-    minWidth: 56,
+    minWidth: 52,
     textAlign: 'center',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
   perPersonCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Space.lg,
-    paddingVertical: 14,
+    paddingHorizontal: Space.md,
+    paddingVertical: 13,
     borderRadius: Radius.lg,
     borderWidth: 1,
     gap: Space.sm,
@@ -507,21 +613,21 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   perPersonEyebrow: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.6,
   },
   perPersonSub: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '500',
   },
   perPersonBadge: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 7,
     borderRadius: Radius.md,
   },
   perPersonVal: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
   },
   cancelRule: {

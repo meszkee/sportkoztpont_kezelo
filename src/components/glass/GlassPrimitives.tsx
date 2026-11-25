@@ -20,16 +20,45 @@ export function AmbientBackdrop({ accentColor }: { accentColor?: string }) {
   const { palette, isDark } = useAppPalette();
   const primaryGlow = accentColor ?? palette.primary;
   const pulse = useRef(new Animated.Value(0.85)).current;
+  const drift = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    pulse.setValue(0.55);
+    pulse.setValue(0.5);
     Animated.timing(pulse, {
       toValue: 1,
-      duration: 500,
+      duration: 520,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: USE_NATIVE_DRIVER,
     }).start();
   }, [primaryGlow, pulse]);
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(drift, {
+          toValue: 1,
+          duration: 4600,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.timing(drift, {
+          toValue: 0,
+          duration: 4600,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [drift]);
+
+  const orb1X = drift.interpolate({ inputRange: [0, 1], outputRange: [-18, 18] });
+  const orb1Y = drift.interpolate({ inputRange: [0, 1], outputRange: [-12, 14] });
+  const orb1Scale = drift.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.08] });
+
+  const orb2X = drift.interpolate({ inputRange: [0, 1], outputRange: [16, -16] });
+  const orb2Y = drift.interpolate({ inputRange: [0, 1], outputRange: [14, -12] });
 
   const webBlur =
     Platform.OS === 'web'
@@ -44,7 +73,12 @@ export function AmbientBackdrop({ accentColor }: { accentColor?: string }) {
           webBlur,
           {
             backgroundColor: primaryGlow,
-            opacity: Animated.multiply(pulse, isDark ? 0.24 : 0.18),
+            opacity: Animated.multiply(pulse, isDark ? 0.26 : 0.20),
+            transform: [
+              { translateX: orb1X },
+              { translateY: orb1Y },
+              { scale: orb1Scale },
+            ],
           },
         ]}
       />
@@ -54,7 +88,8 @@ export function AmbientBackdrop({ accentColor }: { accentColor?: string }) {
           webBlur,
           {
             backgroundColor: palette.accent,
-            opacity: Animated.multiply(pulse, isDark ? 0.11 : 0.14),
+            opacity: Animated.multiply(pulse, isDark ? 0.12 : 0.15),
+            transform: [{ translateX: orb2X }, { translateY: orb2Y }],
           },
         ]}
       />
@@ -132,6 +167,7 @@ export function FadeSlideIn({
   delay = 0,
   duration = 340,
   distance = 14,
+  scaleFrom = 0.97,
   triggerKey,
   style,
 }: {
@@ -139,6 +175,7 @@ export function FadeSlideIn({
   delay?: number;
   duration?: number;
   distance?: number;
+  scaleFrom?: number;
   triggerKey?: string | number;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -160,13 +197,18 @@ export function FadeSlideIn({
     outputRange: [distance, 0],
   });
 
+  const scale = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [scaleFrom, 1],
+  });
+
   return (
     <Animated.View
       style={[
         style,
         {
           opacity: progress,
-          transform: [{ translateY }],
+          transform: [{ translateY }, { scale }],
         },
       ]}>
       {children}

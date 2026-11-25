@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useMemo, useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { AmbientBackdrop, FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import {
@@ -34,6 +34,8 @@ import {
 
 export default function BookingsScreen() {
   const { palette, isDark } = useAppPalette();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 440;
   const { state, currentUser, cancelBooking } = useAppStore();
   const [feedback, setFeedback] = useState<string | null>(null);
   const [segment, setSegment] = useState<'active' | 'history'>('active');
@@ -112,7 +114,11 @@ export default function BookingsScreen() {
     }
 
     return (
-      <FadeSlideIn key={booking.id} delay={index * 60} duration={340}>
+      <FadeSlideIn
+        key={`${segment}-${booking.id}`}
+        delay={Math.min(index * 55, 280)}
+        duration={330}
+        distance={16}>
         <IOSGroupedCard style={styles.card}>
           {/* Photo Banner Header */}
           <View style={styles.ticketPhotoBanner}>
@@ -182,7 +188,11 @@ export default function BookingsScreen() {
                   {booking.participantsCount} fő • ~{formatCurrency(perPerson)}/fő
                 </Text>
               </View>
-              <View style={[styles.cashPill, { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke }]}>
+              <View
+                style={[
+                  styles.cashPill,
+                  { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                ]}>
                 <Ionicons name="cash-outline" size={14} color={palette.primaryText} />
                 <Text style={[styles.cashPillText, { color: palette.primaryText }]}>
                   Fizetés a helyszínen
@@ -194,7 +204,7 @@ export default function BookingsScreen() {
           {booking.status === 'active' && isUpcoming && !isReceptionist ? (
             <>
               <IOSSeparator inset={Space.lg} />
-              <View style={styles.cardActions}>
+              <View style={[styles.cardActions, isCompact && styles.cardActionsCompact]}>
                 <View style={styles.cancelHintRow}>
                   <Ionicons
                     name={free ? 'checkmark-circle-outline' : 'warning-outline'}
@@ -214,6 +224,7 @@ export default function BookingsScreen() {
                 <IOSButton
                   label="Lemondás"
                   compact
+                  fullWidth={isCompact}
                   variant={free ? 'secondary' : 'destructive'}
                   onPress={() => requestCancel(booking)}
                 />
@@ -234,7 +245,11 @@ export default function BookingsScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
       <AmbientBackdrop />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: isCompact ? 12 : Space.lg },
+        ]}>
         <View style={styles.container}>
           <View style={styles.headerRow}>
             <Text style={[IOSType.largeTitle, { color: palette.text }]}>
@@ -250,7 +265,7 @@ export default function BookingsScreen() {
           {/* 2-Tile Glass KPI Strip */}
           <View style={styles.kpiRow}>
             <View style={[styles.kpiTile, getGlassStyle(isDark, 'regular')]}>
-              <Text style={[IOSType.caption, { color: palette.textMuted }]}>
+              <Text style={[IOSType.caption, { color: palette.textMuted }]} numberOfLines={1}>
                 {isReceptionist ? 'Mai & jövőbeli aktív' : 'Aktív foglalások'}
               </Text>
               <Text style={[styles.kpiValue, IOSType.tabular, { color: palette.primaryText }]}>
@@ -258,7 +273,9 @@ export default function BookingsScreen() {
               </Text>
             </View>
             <View style={[styles.kpiTile, getGlassStyle(isDark, 'regular')]}>
-              <Text style={[IOSType.caption, { color: palette.textMuted }]}>Következő alkalom</Text>
+              <Text style={[IOSType.caption, { color: palette.textMuted }]} numberOfLines={1}>
+                Következő alkalom
+              </Text>
               <Text
                 style={[styles.kpiValueSmall, IOSType.tabular, { color: palette.text }]}
                 numberOfLines={1}>
@@ -312,14 +329,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: Space.lg,
+    paddingVertical: Space.lg,
     paddingBottom: Space.xxl,
   },
   container: {
     maxWidth: 920,
     width: '100%',
     alignSelf: 'center',
-    gap: Space.lg,
+    gap: Space.md,
   },
   headerRow: {
     gap: 4,
@@ -331,16 +348,16 @@ const styles = StyleSheet.create({
   kpiTile: {
     flex: 1,
     paddingHorizontal: Space.md,
-    paddingVertical: 12,
+    paddingVertical: 11,
     borderRadius: Radius.md,
     gap: 2,
   },
   kpiValue: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
   },
   kpiValueSmall: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     marginTop: 3,
   },
@@ -351,7 +368,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   ticketPhotoBanner: {
-    height: 94,
+    height: 92,
     padding: Space.md,
     justifyContent: 'space-between',
     overflow: 'hidden',
@@ -392,8 +409,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   cardDetails: {
-    paddingHorizontal: Space.lg,
-    paddingVertical: 14,
+    paddingHorizontal: Space.md,
+    paddingVertical: 13,
     gap: Space.sm,
   },
   dateTimeBox: {
@@ -401,7 +418,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
     paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: Radius.sm,
     borderWidth: 1,
     alignSelf: 'flex-start',
@@ -446,14 +463,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Space.lg,
-    paddingVertical: 10,
+    paddingHorizontal: Space.md,
+    paddingVertical: 11,
     gap: Space.sm,
+  },
+  cardActionsCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
   },
   cancelHintRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     flex: 1,
   },
   cancelHint: {

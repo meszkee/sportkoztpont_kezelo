@@ -1,7 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { AmbientBackdrop, FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import {
@@ -26,6 +35,8 @@ import { checkUserBookingLimit } from '@/utils/bookingRules';
 
 export default function ProfileScreen() {
   const { palette } = useAppPalette();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 440;
   const {
     backendMode,
     state,
@@ -71,7 +82,11 @@ export default function ProfileScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
       <AmbientBackdrop />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: isCompact ? 12 : Space.lg },
+        ]}>
         <View style={styles.container}>
           <Text style={[IOSType.largeTitle, { color: palette.text }]}>Profil</Text>
 
@@ -89,17 +104,25 @@ export default function ProfileScreen() {
                 <View
                   style={[
                     styles.avatar,
+                    isCompact && styles.avatarCompact,
                     {
                       backgroundColor: palette.darkGlassBg,
                       borderColor: palette.accent,
                     },
                   ]}>
-                  <Text style={[styles.avatarText, { color: palette.accent }]}>{initials}</Text>
+                  <Text style={[styles.avatarText, isCompact && { fontSize: 18 }, { color: palette.accent }]}>
+                    {initials}
+                  </Text>
                 </View>
                 <View style={styles.userInfo}>
-                  <Text style={styles.memberName}>{currentUser.name}</Text>
-                  <Text style={styles.memberMeta}>
-                    {currentUser.email} • {currentUser.phone}
+                  <Text style={styles.memberName} numberOfLines={1}>
+                    {currentUser.name}
+                  </Text>
+                  <Text style={styles.memberMeta} numberOfLines={1}>
+                    {currentUser.email}
+                  </Text>
+                  <Text style={styles.memberMeta} numberOfLines={1}>
+                    {currentUser.phone}
                   </Text>
                   <View style={styles.badgesRow}>
                     <View
@@ -130,7 +153,7 @@ export default function ProfileScreen() {
                   <View style={styles.scoreTitleWrap}>
                     <Text style={styles.scoreLabel}>Megbízhatósági pontszám</Text>
                     <Text style={styles.scoreSub}>
-                      Új játékos 100 ponttal indul • 50 pt alatt limit
+                      100 pt induló • 50 pt alatt limit
                     </Text>
                   </View>
                   <Text
@@ -202,34 +225,38 @@ export default function ProfileScreen() {
                   const isPos = ev.delta >= 0;
                   return (
                     <React.Fragment key={ev.id}>
-                      {idx > 0 ? <IOSSeparator inset={60} /> : null}
-                      <View style={styles.historyRow}>
-                        <View
-                          style={[
-                            styles.historyIconCircle,
-                            { backgroundColor: isPos ? palette.freeBg : palette.dangerSoft },
-                          ]}>
-                          <Ionicons
-                            name={isPos ? 'arrow-up' : 'arrow-down'}
-                            size={15}
-                            color={isPos ? palette.freeText : palette.dangerText}
-                          />
-                        </View>
-                        <View style={styles.historyLeft}>
-                          <Text style={[IOSType.callout, { color: palette.text }]}>{ev.reason}</Text>
-                          <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textMuted }]}>
-                            {new Date(ev.createdAt).toLocaleDateString('hu-HU')}
+                      {idx > 0 ? <IOSSeparator inset={56} /> : null}
+                      <FadeSlideIn delay={Math.min(idx * 40, 240)} duration={300} distance={10}>
+                        <View style={styles.historyRow}>
+                          <View
+                            style={[
+                              styles.historyIconCircle,
+                              { backgroundColor: isPos ? palette.freeBg : palette.dangerSoft },
+                            ]}>
+                            <Ionicons
+                              name={isPos ? 'arrow-up' : 'arrow-down'}
+                              size={15}
+                              color={isPos ? palette.freeText : palette.dangerText}
+                            />
+                          </View>
+                          <View style={styles.historyLeft}>
+                            <Text style={[IOSType.callout, { color: palette.text }]}>
+                              {ev.reason}
+                            </Text>
+                            <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textMuted }]}>
+                              {new Date(ev.createdAt).toLocaleDateString('hu-HU')}
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.historyDelta,
+                              IOSType.tabular,
+                              { color: isPos ? palette.freeText : palette.dangerText },
+                            ]}>
+                            {isPos ? `+${ev.delta}` : ev.delta} pt
                           </Text>
                         </View>
-                        <Text
-                          style={[
-                            styles.historyDelta,
-                            IOSType.tabular,
-                            { color: isPos ? palette.freeText : palette.dangerText },
-                          ]}>
-                          {isPos ? `+${ev.delta}` : ev.delta} pt
-                        </Text>
-                      </View>
+                      </FadeSlideIn>
                     </React.Fragment>
                   );
                 })
@@ -250,7 +277,7 @@ export default function ProfileScreen() {
                     const active = u.id === currentUser.id;
                     return (
                       <React.Fragment key={u.id}>
-                        {idx > 0 ? <IOSSeparator inset={Space.lg} /> : null}
+                        {idx > 0 ? <IOSSeparator inset={Space.md} /> : null}
                         <Pressable
                           onPress={() => quickLoginDemo(u.id)}
                           accessibilityRole="button"
@@ -260,7 +287,11 @@ export default function ProfileScreen() {
                             { opacity: pressed ? 0.65 : 1 },
                           ]}>
                           <View style={styles.switchInfo}>
-                            <Text style={[IOSType.callout, { color: palette.text, fontWeight: active ? '700' : '500' }]}>
+                            <Text
+                              style={[
+                                IOSType.callout,
+                                { color: palette.text, fontWeight: active ? '700' : '500' },
+                              ]}>
                               {u.name}
                             </Text>
                             <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
@@ -278,13 +309,14 @@ export default function ProfileScreen() {
               </IOSGroupedCard>
             ) : null}
 
-            <View style={styles.footerActions}>
+            <View style={[styles.footerActions, isCompact && styles.footerActionsCompact]}>
               {backendMode === 'supabase' ? (
                 <IOSButton
                   label="Adatok szinkronizálása"
                   icon="sync-outline"
                   variant="secondary"
-                  style={styles.flexBtn}
+                  fullWidth={isCompact}
+                  style={isCompact ? undefined : styles.flexBtn}
                   onPress={refreshSupabaseData}
                 />
               ) : (
@@ -292,7 +324,8 @@ export default function ProfileScreen() {
                   label="Demó adatok alaphelyzetbe"
                   icon="refresh-outline"
                   variant="secondary"
-                  style={styles.flexBtn}
+                  fullWidth={isCompact}
+                  style={isCompact ? undefined : styles.flexBtn}
                   onPress={resetDemoData}
                 />
               )}
@@ -300,7 +333,8 @@ export default function ProfileScreen() {
                 label="Kijelentkezés"
                 icon="log-out-outline"
                 variant="destructive"
-                style={styles.flexBtn}
+                fullWidth={isCompact}
+                style={isCompact ? undefined : styles.flexBtn}
                 onPress={logout}
               />
             </View>
@@ -316,21 +350,21 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: Space.lg,
+    paddingVertical: Space.lg,
     paddingBottom: Space.xxl,
   },
   container: {
     maxWidth: 920,
     width: '100%',
     alignSelf: 'center',
-    gap: Space.xl,
+    gap: Space.lg,
   },
   memberCard: {
     borderRadius: Radius.xl,
     borderWidth: 1,
     overflow: 'hidden',
-    padding: Space.lg,
-    gap: Space.lg,
+    padding: Space.md,
+    gap: Space.md,
   },
   userRow: {
     flexDirection: 'row',
@@ -338,12 +372,17 @@ const styles = StyleSheet.create({
     gap: Space.md,
   },
   avatar: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarCompact: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
   },
   avatarText: {
     fontSize: 21,
@@ -351,17 +390,18 @@ const styles = StyleSheet.create({
   },
   userInfo: {
     flex: 1,
-    gap: 3,
+    minWidth: 0,
+    gap: 2,
   },
   memberName: {
     color: '#FFFFFF',
-    fontSize: 21,
+    fontSize: 20,
     fontWeight: '800',
     letterSpacing: -0.35,
   },
   memberMeta: {
     color: 'rgba(255, 255, 255, 0.80)',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '500',
   },
   badgesRow: {
@@ -399,22 +439,22 @@ const styles = StyleSheet.create({
   },
   scoreLabel: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
   scoreSub: {
     color: 'rgba(255, 255, 255, 0.72)',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '500',
   },
   scoreBig: {
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '800',
     letterSpacing: -0.7,
   },
   scoreMax: {
     color: 'rgba(255, 255, 255, 0.65)',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
   progressTrack: {
@@ -443,7 +483,7 @@ const styles = StyleSheet.create({
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Space.lg,
+    paddingHorizontal: Space.md,
     paddingVertical: 12,
     gap: Space.md,
   },
@@ -459,7 +499,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   historyDelta: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
   accountSection: {
@@ -469,7 +509,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Space.lg,
+    paddingHorizontal: Space.md,
     paddingVertical: 12,
     minHeight: 54,
     gap: Space.md,
@@ -482,6 +522,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Space.sm,
+  },
+  footerActionsCompact: {
+    flexDirection: 'column',
   },
   flexBtn: {
     flex: 1,

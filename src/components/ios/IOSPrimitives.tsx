@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -13,6 +15,8 @@ import {
 import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
 import { getCardShadow, getGlassStyle, IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette } from '@/context/AppStoreContext';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export function IOSSectionHeader({
   title,
@@ -32,7 +36,11 @@ export function IOSSectionHeader({
         <Text style={[IOSType.sectionHeader, { color: palette.textMuted }]}>{title}</Text>
       </View>
       {rightLabel ? (
-        <View style={[styles.rightPill, { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke }]}>
+        <View
+          style={[
+            styles.rightPill,
+            { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+          ]}>
           <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textSecondary }]}>
             {rightLabel}
           </Text>
@@ -161,14 +169,45 @@ export function IOSSegmentedControl<T extends string>({
   onChange: (next: T) => void;
 }) {
   const { palette, isDark } = useAppPalette();
+  const [trackWidth, setTrackWidth] = useState(0);
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const activeIdx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value)
+  );
+  const pillWidth = trackWidth > 8 && options.length > 0 ? (trackWidth - 8) / options.length : 0;
+
+  useEffect(() => {
+    if (pillWidth <= 0) return;
+    Animated.spring(slideAnim, {
+      toValue: activeIdx * pillWidth,
+      useNativeDriver: USE_NATIVE_DRIVER,
+      speed: 24,
+      bounciness: 6,
+    }).start();
+  }, [activeIdx, pillWidth, slideAnim]);
 
   return (
     <View
-      style={[
-        styles.segmentedTrack,
-        getGlassStyle(isDark, 'subtle'),
-      ]}
+      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+      style={[styles.segmentedTrack, getGlassStyle(isDark, 'subtle')]}
       accessibilityRole="tablist">
+      {pillWidth > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.segmentedActivePill,
+            {
+              width: pillWidth,
+              backgroundColor: isDark ? palette.heroSurface : palette.glassBgStrong,
+              borderColor: palette.glassBorder,
+              transform: [{ translateX: slideAnim }],
+            },
+            getCardShadow(isDark),
+          ]}
+        />
+      ) : null}
+
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -179,15 +218,14 @@ export function IOSSegmentedControl<T extends string>({
             accessibilityState={{ selected: active }}
             style={({ pressed }) => [
               styles.segmentedTab,
-              active && [
-                styles.segmentedTabActive,
-                {
-                  backgroundColor: isDark ? palette.heroSurface : palette.glassBgStrong,
-                  borderColor: palette.glassBorder,
-                  borderWidth: 1,
-                },
-                getCardShadow(isDark),
-              ],
+              pillWidth <= 0 &&
+                active && [
+                  {
+                    backgroundColor: isDark ? palette.heroSurface : palette.glassBgStrong,
+                    borderColor: palette.glassBorder,
+                    borderWidth: 1,
+                  },
+                ],
               { opacity: pressed ? 0.78 : 1 },
             ]}>
             <Text
@@ -434,7 +472,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 4,
     borderRadius: Radius.md,
-    gap: 4,
+    position: 'relative',
+  },
+  segmentedActivePill: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
   },
   segmentedTab: {
     flex: 1,
@@ -443,8 +489,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Space.sm,
+    zIndex: 1,
   },
-  segmentedTabActive: {},
   segmentedLabel: {
     fontSize: 13,
   },
