@@ -40,7 +40,7 @@ import { DEMO_ACCOUNTS, DemoAccountPreset } from '@/data/seedData';
 
 export default function LoginScreen() {
   const { palette, isDark } = useAppPalette();
-  const { syncError, state, login, quickLoginDemo } = useAppStore();
+  const { syncError, login, quickLoginDemo } = useAppStore();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
