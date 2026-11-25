@@ -363,8 +363,17 @@ export async function registerWithSupabase(params: {
   if (error) throw new Error(error.message);
   if (!data.user) throw new Error('A regisztráció nem hozott létre felhasználót.');
 
+  let hasSession = Boolean(data.session);
+  if (!hasSession) {
+    const signInRes = await supabase.auth.signInWithPassword({
+      email: emailNorm,
+      password: params.password,
+    });
+    hasSession = Boolean(signInRes.data.session);
+  }
+
   return {
-    needsEmailConfirmation: !data.session,
+    needsEmailConfirmation: !hasSession,
     userId: data.user.id,
   };
 }

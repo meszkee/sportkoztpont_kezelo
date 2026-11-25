@@ -311,13 +311,6 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       if (!user || !verifyPassword(password, user.passwordHash)) {
         return { ok: false, error: 'Hibás e-mail-cím vagy jelszó.' };
       }
-      if (!user.emailVerified) {
-        return {
-          ok: false,
-          error: 'A fiók még nincs megerősítve. Kérjük, erősítsd meg az e-mail-címed.',
-          data: user,
-        };
-      }
       updateLocalState((prev) => ({ ...prev, currentUserId: user.id }));
       return { ok: true, data: user };
     },
@@ -395,7 +388,6 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      const verificationCode = String(Math.floor(100000 + Math.random() * 900000));
       const nowIso = new Date().toISOString();
       const newUser: User = {
         id: makeId('user'),
@@ -404,8 +396,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         phone: phoneRaw,
         passwordHash: hashPassword(payload.password),
         role: 'player',
-        emailVerified: false,
-        verificationCode,
+        emailVerified: true,
         reliabilityPoints: 100,
         pointHistory: [
           {
@@ -418,14 +409,26 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         createdAt: nowIso,
       };
 
+      const welcomeNotification: AppNotification = {
+        id: makeId('notif'),
+        userId: newUser.id,
+        title: 'Üdvözlünk a PályaPontban!',
+        message: 'A fiókod aktív, 100 megbízhatósági ponttal indulsz.',
+        type: 'success',
+        read: false,
+        createdAt: nowIso,
+      };
+
       updateLocalState((prev) => ({
         ...prev,
         users: [...prev.users, newUser],
+        notifications: [...prev.notifications, welcomeNotification],
+        currentUserId: newUser.id,
       }));
 
       return {
         ok: true,
-        data: { email, verificationCode, needsEmailConfirmation: true },
+        data: { email, needsEmailConfirmation: false },
       };
     },
     [backendMode, loadSupabaseForUser, state.users, updateLocalState]

@@ -25,15 +25,13 @@ import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 export default function LoginScreen() {
   const { palette, isDark } = useAppPalette();
-  const { backendMode, syncError, state, login, quickLoginDemo, verifyEmail } = useAppStore();
+  const { backendMode, syncError, state, login, quickLoginDemo } = useAppStore();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null);
-  const [verifyCode, setVerifyCode] = useState('');
 
   const handleLogin = async () => {
     setError(null);
@@ -42,23 +40,6 @@ export default function LoginScreen() {
       const res = await login(email, password);
       if (!res.ok) {
         setError(res.error ?? 'Sikertelen bejelentkezés.');
-        if (res.data && !res.data.emailVerified) {
-          setPendingVerifyEmail(res.data.email);
-        }
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleVerifyPending = async () => {
-    if (!pendingVerifyEmail) return;
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await verifyEmail(pendingVerifyEmail, verifyCode);
-      if (!res.ok) {
-        setError(res.error ?? 'Hibás kód.');
       }
     } finally {
       setSubmitting(false);
@@ -136,38 +117,8 @@ export default function LoginScreen() {
                 </View>
               </IOSGroupedCard>
 
-              {pendingVerifyEmail ? (
-                <IOSGroupedCard style={styles.verifyCard}>
-                  <Text style={[styles.verifyTitle, { color: palette.closedText }]}>
-                    E-mail megerősítés szükséges ({pendingVerifyEmail})
-                  </Text>
-                  <View style={styles.verifyRow}>
-                    <TextInput
-                      value={verifyCode}
-                      onChangeText={setVerifyCode}
-                      placeholder="6 jegyű kód"
-                      placeholderTextColor={palette.textMuted}
-                      keyboardType="number-pad"
-                      style={[
-                        styles.verifyInput,
-                        IOSType.tabular,
-                        {
-                          color: palette.text,
-                          backgroundColor: palette.surfaceSubtle,
-                        },
-                      ]}
-                    />
-                    <IOSButton
-                      label="Aktiválás"
-                      compact
-                      loading={submitting}
-                      onPress={handleVerifyPending}
-                    />
-                  </View>
-                </IOSGroupedCard>
-              ) : null}
-
               {error ? <IOSBanner tone="danger" text={error} /> : null}
+              {syncError ? <IOSBanner tone="danger" text={syncError} /> : null}
 
               <IOSButton
                 label={submitting ? 'Belépés...' : 'Belépés'}
@@ -193,26 +144,8 @@ export default function LoginScreen() {
               </View>
             </View>
 
-            {/* Backend Connection Status / Quick Demo */}
-            {backendMode === 'supabase' ? (
-              <View style={styles.sectionBlock}>
-                <IOSSectionHeader title="Adatbázis kapcsolat" />
-                <IOSGroupedCard style={styles.statusCard}>
-                  <View style={styles.statusRow}>
-                    <View style={[styles.statusDot, { backgroundColor: palette.freeDot }]} />
-                    <View style={styles.statusTextWrap}>
-                      <Text style={[IOSType.callout, { color: palette.text }]}>
-                        Supabase adatbázis csatlakoztatva
-                      </Text>
-                      <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
-                        Élő Supabase Auth & PostgreSQL mód aktív.
-                      </Text>
-                    </View>
-                  </View>
-                  {syncError ? <IOSBanner tone="danger" text={syncError} /> : null}
-                </IOSGroupedCard>
-              </View>
-            ) : (
+            {/* Quick Demo Switcher in local MVP mode */}
+            {backendMode === 'local' ? (
               <View style={styles.sectionBlock}>
                 <IOSSectionHeader title="Gyors demó belépés" rightLabel="Helyi MVP" />
                 <IOSGroupedCard>
@@ -279,7 +212,7 @@ export default function LoginScreen() {
                     })}
                 </IOSGroupedCard>
               </View>
-            )}
+            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -349,27 +282,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: -10,
   },
-  verifyCard: {
-    padding: Space.lg,
-    gap: Space.sm,
-  },
-  verifyTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  verifyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-  },
-  verifyInput: {
-    flex: 1,
-    height: 42,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Space.md,
-    fontSize: 16,
-    fontWeight: '600',
-  },
   registerRow: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -381,24 +293,6 @@ const styles = StyleSheet.create({
   registerLink: {
     fontSize: 14,
     fontWeight: '600',
-  },
-  statusCard: {
-    padding: Space.lg,
-    gap: Space.md,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.md,
-  },
-  statusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  statusTextWrap: {
-    flex: 1,
-    gap: 2,
   },
   demoRow: {
     flexDirection: 'row',

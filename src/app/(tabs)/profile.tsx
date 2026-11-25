@@ -62,12 +62,6 @@ export default function ProfileScreen() {
                     {ROLE_LABELS[currentUser.role]}
                   </Text>
                 </View>
-                <View style={[styles.badge, { backgroundColor: palette.freeBg }]}>
-                  <Ionicons name="checkmark-circle" size={13} color={palette.freeText} />
-                  <Text style={[styles.badgeText, { color: palette.freeText }]}>
-                    Megerősített e-mail
-                  </Text>
-                </View>
               </View>
             </View>
           </View>
@@ -180,15 +174,14 @@ export default function ProfileScreen() {
           </IOSGroupedCard>
         </View>
 
-        {/* Backend Mode + Demo Switcher + Logout */}
+        {/* Account Actions & Demo Switcher */}
         <View style={styles.accountSection}>
           <IOSSectionHeader
-            title={backendMode === 'supabase' ? 'Kapcsolat és fiók' : 'Fiók váltása (Helyi demó)'}
-            rightLabel={backendMode === 'supabase' ? 'Élő Supabase' : 'Helyi tároló'}
+            title={backendMode === 'supabase' ? 'Fiók' : 'Fiók váltása'}
           />
-          <IOSGroupedCard>
-            {backendMode === 'local' ? (
-              state.users
+          {backendMode === 'local' ? (
+            <IOSGroupedCard>
+              {state.users
                 .filter((u) => u.emailVerified)
                 .map((u, idx) => {
                   const active = u.id === currentUser.id;
@@ -215,16 +208,9 @@ export default function ProfileScreen() {
                       </Pressable>
                     </React.Fragment>
                   );
-                })
-            ) : (
-              <View style={styles.supabaseStatusRow}>
-                <View style={[styles.statusDot, { backgroundColor: palette.freeDot }]} />
-                <Text style={[IOSType.callout, { color: palette.text }]}>
-                  Élő Supabase kapcsolat aktív
-                </Text>
-              </View>
-            )}
-          </IOSGroupedCard>
+                })}
+            </IOSGroupedCard>
+          ) : null}
 
           <View style={styles.footerActions}>
             {backendMode === 'supabase' ? (
@@ -392,17 +378,6 @@ const styles = StyleSheet.create({
   switchInfo: {
     flex: 1,
     gap: 2,
-  },
-  supabaseStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: Space.lg,
-    gap: Space.sm,
-  },
-  statusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
   },
   footerActions: {
     flexDirection: 'row',
