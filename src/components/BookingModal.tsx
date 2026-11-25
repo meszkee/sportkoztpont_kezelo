@@ -1,16 +1,37 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
+import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
 import {
   IOSBanner,
   IOSButton,
   IOSGroupedCard,
   IOSSeparator,
-  IOSSheetHeader,
 } from '@/components/ios/IOSPrimitives';
 import { SportIcon } from '@/components/SportIcon';
-import { IOSType, Radius, Space, SPORT_META } from '@/constants/designSystem';
+import {
+  getGlassStyle,
+  getHeroScrimStyle,
+  getSportAccent,
+  getWebBlurStyle,
+  IOSType,
+  Radius,
+  Space,
+  SPORT_META,
+} from '@/constants/designSystem';
+import { SPORT_IMAGES, SPORT_TAGLINES } from '@/constants/sportMedia';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Court } from '@/types/domain';
 import {
@@ -19,6 +40,8 @@ import {
   formatHourRange,
   getRelatedCourtIds,
 } from '@/utils/bookingRules';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 interface BookingModalProps {
   visible: boolean;
@@ -37,11 +60,15 @@ export function BookingModal({
   onClose,
   onSuccess,
 }: BookingModalProps) {
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
   const { state, currentUser, createBooking } = useAppStore();
   const [participants, setParticipants] = useState(10);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const entrance = useRef(new Animated.Value(0)).current;
+  const photoZoom = useRef(new Animated.Value(1.08)).current;
+  const pricePop = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (court) {
@@ -51,8 +78,40 @@ export function BookingModal({
     setSubmitting(false);
   }, [court, visible]);
 
+  useEffect(() => {
+    if (visible && court && hour !== null) {
+      entrance.setValue(0);
+      photoZoom.setValue(1.09);
+      Animated.parallel([
+        Animated.spring(entrance, {
+          toValue: 1,
+          useNativeDriver: USE_NATIVE_DRIVER,
+          speed: 18,
+          bounciness: 6,
+        }),
+        Animated.timing(photoZoom, {
+          toValue: 1,
+          duration: 520,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+      ]).start();
+    }
+  }, [visible, court, hour, entrance, photoZoom]);
+
+  useEffect(() => {
+    pricePop.setValue(0.96);
+    Animated.spring(pricePop, {
+      toValue: 1,
+      useNativeDriver: USE_NATIVE_DRIVER,
+      speed: 38,
+      bounciness: 8,
+    }).start();
+  }, [participants, pricePop]);
+
   if (!court || hour === null) return null;
 
+  const sportAccent = getSportAccent(court.sport, isDark);
   const limitCheck = currentUser
     ? checkUserBookingLimit(currentUser, state.bookings)
     : { allowed: false, reason: 'Jelentkezz be a foglaláshoz.', activeCount: 0 };
@@ -76,30 +135,109 @@ export function BookingModal({
     }
   };
 
-  return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={[styles.overlay, { backgroundColor: palette.scrim }]}>
-        <View style={[styles.sheet, { backgroundColor: palette.canvas }]}>
-          <View style={{ backgroundColor: palette.surface }}>
-            <IOSSheetHeader title="Foglalás megerősítése" onClose={onClose} />
-          </View>
+  const sheetTranslateY = entrance.interpolate({
+    inputRange: [0, 1],
+    outputRange: [64, 0],
+  });
+  const sheetScale = entrance.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.94, 1],
+  });
 
-          <ScrollView contentContainerStyle={styles.body}>
-            {/* Court & Slot summary */}
-            <IOSGroupedCard style={styles.summaryCard}>
-              <View style={styles.titleRow}>
-                <View style={[styles.iconBox, { backgroundColor: palette.primarySoft }]}>
-                  <SportIcon sport={court.sport} size={22} color={palette.primary} />
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <View style={[styles.overlay, { backgroundColor: palette.scrim }, getWebBlurStyle(12)]}>
+        <Animated.View
+          style={[
+            styles.sheet,
+            getGlassStyle(isDark, 'strong'),
+            {
+              opacity: entrance.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.3, 1],
+              }),
+              transform: [{ translateY: sheetTranslateY }, { scale: sheetScale }],
+            },
+          ]}>
+          {/* Cinematic Court Photo Header */}
+          <View style={styles.heroWrap}>
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                { transform: [{ scale: photoZoom }] },
+              ]}>
+              <Image
+                source={SPORT_IMAGES[court.sport]}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                transition={260}
+              />
+            </Animated.View>
+            <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
+
+            {/* Top Floating Bar */}
+            <View style={styles.heroTopBar}>
+              <View
+                style={[
+                  styles.sportGlassPill,
+                  {
+                    backgroundColor: palette.darkGlassBg,
+                    borderColor: palette.darkGlassBorder,
+                  },
+                  getWebBlurStyle(14),
+                ]}>
+                <SportIcon sport={court.sport} size={14} color={palette.accent} />
+                <Text style={styles.sportGlassText}>{SPORT_META[court.sport].label}</Text>
+              </View>
+
+              <AnimatedPressable
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Bezárás"
+                style={[
+                  styles.closeCircle,
+                  {
+                    backgroundColor: palette.darkGlassBg,
+                    borderColor: palette.darkGlassBorder,
+                  },
+                  getWebBlurStyle(14),
+                ]}>
+                <Ionicons name="close" size={18} color="#FFFFFF" />
+              </AnimatedPressable>
+            </View>
+
+            {/* Bottom Court Info & Slot Pill */}
+            <View style={styles.heroBottom}>
+              <Text style={styles.heroTagline} numberOfLines={1}>
+                {SPORT_TAGLINES[court.sport]}
+              </Text>
+              <Text style={styles.heroTitle} numberOfLines={2}>
+                {court.name}
+              </Text>
+              <View style={styles.slotBadgeRow}>
+                <View style={[styles.slotLimePill, { backgroundColor: palette.accent }]}>
+                  <Ionicons name="calendar-outline" size={13} color={palette.accentText} />
+                  <Text style={[styles.slotLimeText, IOSType.tabular, { color: palette.accentText }]}>
+                    {dateKey} • {formatHourRange(hour)}
+                  </Text>
                 </View>
-                <View style={styles.headerText}>
-                  <Text style={[IOSType.headline, { color: palette.text }]}>{court.name}</Text>
-                  <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
-                    {SPORT_META[court.sport].label} • {dateKey} • {formatHourRange(hour)}
+                <View
+                  style={[
+                    styles.ratePill,
+                    {
+                      backgroundColor: palette.darkGlassBg,
+                      borderColor: sportAccent.color,
+                    },
+                  ]}>
+                  <Text style={[styles.ratePillText, IOSType.tabular]}>
+                    {formatCurrency(court.hourlyRate)}/óra
                   </Text>
                 </View>
               </View>
-            </IOSGroupedCard>
+            </View>
+          </View>
 
+          <ScrollView contentContainerStyle={styles.body}>
             {/* Divisible hall explanation (US-12) */}
             {parentCourt || childCourts.length > 0 ? (
               <IOSBanner
@@ -113,7 +251,7 @@ export function BookingModal({
               />
             ) : null}
 
-            {/* Inset Grouped Pricing & Stepper */}
+            {/* Pricing & Stepper Glass Card */}
             <IOSGroupedCard>
               <View style={styles.priceRow}>
                 <Text style={[IOSType.callout, { color: palette.textSecondary }]}>Óradíj</Text>
@@ -137,14 +275,14 @@ export function BookingModal({
                 <View
                   style={[
                     styles.stepperPill,
-                    { backgroundColor: palette.surfaceSubtle, borderColor: palette.border },
+                    { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
                   ]}>
                   <Pressable
                     onPress={() => setParticipants((p) => Math.max(1, p - 1))}
                     accessibilityRole="button"
                     accessibilityLabel="Létszám csökkentése"
                     style={({ pressed }) => [styles.stepBtn, { opacity: pressed ? 0.55 : 1 }]}>
-                    <Ionicons name="remove" size={18} color={palette.primary} />
+                    <Ionicons name="remove" size={18} color={palette.primaryText} />
                   </Pressable>
                   <View style={[styles.stepDivider, { backgroundColor: palette.separator }]} />
                   <Text style={[styles.stepVal, IOSType.tabular, { color: palette.text }]}>
@@ -156,20 +294,36 @@ export function BookingModal({
                     accessibilityRole="button"
                     accessibilityLabel="Létszám növelése"
                     style={({ pressed }) => [styles.stepBtn, { opacity: pressed ? 0.55 : 1 }]}>
-                    <Ionicons name="add" size={18} color={palette.primary} />
+                    <Ionicons name="add" size={18} color={palette.primaryText} />
                   </Pressable>
                 </View>
               </View>
+            </IOSGroupedCard>
 
-              <IOSSeparator inset={Space.lg} />
-
-              <View style={styles.priceRow}>
-                <Text style={[IOSType.headline, { color: palette.text }]}>Fejenkénti összeg</Text>
-                <Text style={[styles.perPersonVal, IOSType.tabular, { color: palette.primaryText }]}>
+            {/* Animated Per-Person Highlight Box */}
+            <Animated.View
+              style={[
+                styles.perPersonCard,
+                {
+                  backgroundColor: palette.heroBg,
+                  borderColor: palette.heroBorder,
+                  transform: [{ scale: pricePop }],
+                },
+              ]}>
+              <View style={styles.perPersonLeft}>
+                <Text style={[styles.perPersonEyebrow, { color: palette.heroTextMuted }]}>
+                  FEJENKÉNTI RÉSZVÉTELI DÍJ
+                </Text>
+                <Text style={[styles.perPersonSub, IOSType.tabular, { color: palette.heroTextMuted }]}>
+                  {formatCurrency(court.hourlyRate)} ÷ {participants} fő
+                </Text>
+              </View>
+              <View style={[styles.perPersonBadge, { backgroundColor: palette.accentSoft }]}>
+                <Text style={[styles.perPersonVal, IOSType.tabular, { color: palette.accent }]}>
                   ~{formatCurrency(perPerson)} / fő
                 </Text>
               </View>
-            </IOSGroupedCard>
+            </Animated.View>
 
             <IOSBanner
               tone="info"
@@ -189,13 +343,14 @@ export function BookingModal({
 
             <IOSButton
               label={submitting ? 'Mentés...' : 'Foglalás véglegesítése'}
+              icon="checkmark-circle-outline"
               loading={submitting}
               disabled={!limitCheck.allowed || submitting}
               fullWidth
               onPress={handleConfirm}
             />
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -209,35 +364,94 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%',
-    maxWidth: 520,
-    maxHeight: '90%',
+    maxWidth: 540,
+    maxHeight: '92%',
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     overflow: 'hidden',
+  },
+  heroWrap: {
+    height: 184,
+    justifyContent: 'space-between',
+    padding: Space.lg,
+    overflow: 'hidden',
+  },
+  heroTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sportGlassPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  sportGlassText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  closeCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroBottom: {
+    gap: 4,
+  },
+  heroTagline: {
+    color: 'rgba(255, 255, 255, 0.78)',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    lineHeight: 26,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  slotBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  slotLimePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+  },
+  slotLimeText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  ratePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  ratePillText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   body: {
     padding: Space.lg,
     paddingBottom: Space.xxl,
     gap: Space.md,
-  },
-  summaryCard: {
-    padding: Space.lg,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.md,
-  },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerText: {
-    flex: 1,
-    gap: 2,
   },
   priceRow: {
     flexDirection: 'row',
@@ -249,7 +463,7 @@ const styles = StyleSheet.create({
   },
   priceValue: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   stepperLabelWrap: {
     flex: 1,
@@ -259,7 +473,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: Radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     overflow: 'hidden',
   },
   stepBtn: {
@@ -276,11 +490,39 @@ const styles = StyleSheet.create({
     minWidth: 56,
     textAlign: 'center',
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  perPersonCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Space.lg,
+    paddingVertical: 14,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    gap: Space.sm,
+  },
+  perPersonLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  perPersonEyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  perPersonSub: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  perPersonBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radius.md,
   },
   perPersonVal: {
-    fontSize: 19,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '800',
   },
   cancelRule: {
     fontSize: 12,

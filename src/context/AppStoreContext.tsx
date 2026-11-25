@@ -39,6 +39,9 @@ import {
 } from '@/utils/crypto';
 
 const STORAGE_KEY = '@palyapont_mvp_state_v2';
+const THEME_PREF_KEY = '@palyapont_theme_pref_v1';
+
+export type ThemePreference = 'system' | 'light' | 'dark';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -117,6 +120,10 @@ interface AppStoreContextValue {
 
   // Demo utilities
   resetDemoData: () => Promise<void>;
+
+  // Appearance
+  themePreference: ThemePreference;
+  setThemePreference: (pref: ThemePreference) => void;
 }
 
 const AppStoreContext = createContext<AppStoreContextValue | null>(null);
@@ -145,6 +152,22 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   );
   const [isHydrated, setIsHydrated] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>('system');
+
+  useEffect(() => {
+    AsyncStorage.getItem(THEME_PREF_KEY)
+      .then((val) => {
+        if (val === 'light' || val === 'dark' || val === 'system') {
+          setThemePreferenceState(val);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const setThemePreference = useCallback((pref: ThemePreference) => {
+    setThemePreferenceState(pref);
+    AsyncStorage.setItem(THEME_PREF_KEY, pref).catch(() => {});
+  }, []);
 
   const loadSupabaseForUser = useCallback(async (userId: string | null) => {
     if (!supabase) return;
@@ -1060,6 +1083,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         markNotificationRead,
         markAllNotificationsRead,
         resetDemoData,
+        themePreference,
+        setThemePreference,
       }}>
       {children}
     </AppStoreContext.Provider>
@@ -1076,7 +1101,9 @@ export function useAppStore(): AppStoreContextValue {
 
 export function useAppPalette(): { palette: AppPalette; isDark: boolean } {
   const scheme = useColorScheme();
-  const isDark = scheme === 'dark';
+  const ctx = useContext(AppStoreContext);
+  const pref = ctx?.themePreference ?? 'system';
+  const isDark = pref === 'system' ? scheme === 'dark' : pref === 'dark';
   return {
     palette: isDark ? Palette.dark : Palette.light,
     isDark,

@@ -10,7 +10,8 @@ import {
   ViewStyle,
 } from 'react-native';
 
-import { getCardShadow, IOSType, Radius, Space } from '@/constants/designSystem';
+import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
+import { getCardShadow, getGlassStyle, IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette } from '@/context/AppStoreContext';
 
 export function IOSSectionHeader({
@@ -26,11 +27,16 @@ export function IOSSectionHeader({
 
   return (
     <View style={styles.sectionHeaderRow}>
-      <Text style={[IOSType.sectionHeader, { color: palette.textMuted }]}>{title}</Text>
+      <View style={styles.sectionTitleGroup}>
+        <View style={[styles.sectionPillBar, { backgroundColor: palette.primary }]} />
+        <Text style={[IOSType.sectionHeader, { color: palette.textMuted }]}>{title}</Text>
+      </View>
       {rightLabel ? (
-        <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textMuted }]}>
-          {rightLabel}
-        </Text>
+        <View style={[styles.rightPill, { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke }]}>
+          <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textSecondary }]}>
+            {rightLabel}
+          </Text>
+        </View>
       ) : null}
       {action ? (
         <Pressable
@@ -62,12 +68,13 @@ export function IOSGroupedCard({
     <View
       style={[
         styles.groupedCard,
-        {
-          backgroundColor: elevated ? palette.surfaceElevated : palette.surface,
-        },
-        getCardShadow(isDark),
+        getGlassStyle(isDark, elevated ? 'strong' : 'regular'),
         style,
       ]}>
+      <View
+        pointerEvents="none"
+        style={[styles.topSpecular, { backgroundColor: palette.glassHighlight }]}
+      />
       {children}
     </View>
   );
@@ -100,27 +107,44 @@ export function IOSBanner({
     info: {
       bg: palette.primarySoft,
       fg: palette.primaryText,
+      bar: palette.primary,
+      border: palette.freeBorder,
       defaultIcon: 'information-circle' as const,
     },
     success: {
       bg: palette.successSoft,
       fg: palette.freeText,
+      bar: palette.success,
+      border: palette.freeBorder,
       defaultIcon: 'checkmark-circle' as const,
     },
     warning: {
       bg: palette.warningSoft,
       fg: palette.closedText,
+      bar: palette.warning,
+      border: palette.closedBorder,
       defaultIcon: 'warning' as const,
     },
     danger: {
       bg: palette.dangerSoft,
       fg: palette.dangerText,
+      bar: palette.danger,
+      border: palette.conflictBorder,
       defaultIcon: 'alert-circle' as const,
     },
   }[tone];
 
   return (
-    <View style={[styles.banner, { backgroundColor: toneStyle.bg }]} accessibilityRole="alert">
+    <View
+      style={[
+        styles.banner,
+        {
+          backgroundColor: toneStyle.bg,
+          borderColor: toneStyle.border,
+        },
+      ]}
+      accessibilityRole="alert">
+      <View style={[styles.bannerAccentBar, { backgroundColor: toneStyle.bar }]} />
       <Ionicons name={icon ?? toneStyle.defaultIcon} size={19} color={toneStyle.fg} />
       <Text style={[styles.bannerText, { color: toneStyle.fg }]}>{text}</Text>
     </View>
@@ -140,7 +164,10 @@ export function IOSSegmentedControl<T extends string>({
 
   return (
     <View
-      style={[styles.segmentedTrack, { backgroundColor: palette.surfaceSubtle }]}
+      style={[
+        styles.segmentedTrack,
+        getGlassStyle(isDark, 'subtle'),
+      ]}
       accessibilityRole="tablist">
       {options.map((opt) => {
         const active = opt.value === value;
@@ -155,7 +182,9 @@ export function IOSSegmentedControl<T extends string>({
               active && [
                 styles.segmentedTabActive,
                 {
-                  backgroundColor: isDark ? palette.surfaceMuted : palette.surface,
+                  backgroundColor: isDark ? palette.heroSurface : palette.glassBgStrong,
+                  borderColor: palette.glassBorder,
+                  borderWidth: 1,
                 },
                 getCardShadow(isDark),
               ],
@@ -167,7 +196,7 @@ export function IOSSegmentedControl<T extends string>({
                 styles.segmentedLabel,
                 {
                   color: active ? palette.text : palette.textSecondary,
-                  fontWeight: active ? '600' : '500',
+                  fontWeight: active ? '700' : '500',
                 },
               ]}>
               {opt.label}
@@ -205,7 +234,7 @@ export function IOSSheetHeader({
           accessibilityRole="button"
           accessibilityLabel={leftLabel}
           style={({ pressed }) => [styles.sheetSideLeft, { opacity: pressed ? 0.6 : 1 }]}>
-          <Text style={[styles.sheetLeftLabel, { color: palette.primary }]}>{leftLabel}</Text>
+          <Text style={[styles.sheetLeftLabel, { color: palette.primaryText }]}>{leftLabel}</Text>
         </Pressable>
 
         <View style={styles.sheetCenter}>
@@ -255,7 +284,15 @@ export function IOSButton({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'tinted' | 'secondary' | 'destructive' | 'warning';
+  variant?:
+    | 'primary'
+    | 'tinted'
+    | 'secondary'
+    | 'destructive'
+    | 'warning'
+    | 'accent'
+    | 'dark'
+    | 'glass';
   icon?: keyof typeof Ionicons.glyphMap;
   disabled?: boolean;
   loading?: boolean;
@@ -266,32 +303,37 @@ export function IOSButton({
   const { palette } = useAppPalette();
 
   const colors = {
-    primary: { bg: palette.primary, fg: palette.onPrimary },
-    tinted: { bg: palette.primarySoft, fg: palette.primaryText },
-    secondary: { bg: palette.surfaceSubtle, fg: palette.text },
-    destructive: { bg: palette.dangerSoft, fg: palette.dangerText },
-    warning: { bg: palette.warning, fg: '#FFFFFF' },
+    primary: { bg: palette.primary, fg: palette.onPrimary, border: 'transparent' },
+    tinted: { bg: palette.primarySoft, fg: palette.primaryText, border: palette.freeBorder },
+    secondary: { bg: palette.glassBgSubtle, fg: palette.text, border: palette.glassStroke },
+    destructive: { bg: palette.dangerSoft, fg: palette.dangerText, border: palette.conflictBorder },
+    warning: { bg: palette.warning, fg: '#FFFFFF', border: 'transparent' },
+    accent: { bg: palette.accent, fg: palette.accentText, border: 'transparent' },
+    dark: { bg: palette.heroBg, fg: palette.heroText, border: palette.heroBorder },
+    glass: { bg: palette.darkGlassBg, fg: palette.heroText, border: palette.darkGlassBorder },
   }[variant];
 
   const isDisabled = disabled || loading;
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled }}
       hitSlop={compact ? { top: 4, bottom: 4 } : undefined}
+      containerStyle={[fullWidth && styles.buttonFull, style]}
       style={({ pressed }) => [
         styles.buttonBase,
         compact ? styles.buttonCompact : styles.buttonRegular,
         fullWidth && styles.buttonFull,
         {
           backgroundColor: isDisabled && variant === 'primary' ? palette.surfaceMuted : colors.bg,
-          opacity: isDisabled ? 0.55 : pressed ? 0.78 : 1,
+          borderColor: colors.border,
+          borderWidth: colors.border !== 'transparent' ? 1 : 0,
+          opacity: isDisabled ? 0.55 : pressed ? 0.88 : 1,
         },
-        style,
       ]}>
       {loading ? (
         <ActivityIndicator
@@ -319,7 +361,7 @@ export function IOSButton({
           </Text>
         </>
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -328,16 +370,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Space.lg,
-    marginBottom: 6,
+    paddingHorizontal: Space.xs,
+    marginBottom: 8,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionPillBar: {
+    width: 6,
+    height: 14,
+    borderRadius: 3,
+  },
+  rightPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+    borderWidth: 1,
   },
   sectionActionText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   groupedCard: {
     borderRadius: Radius.lg,
     overflow: 'hidden',
+  },
+  topSpecular: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    height: StyleSheet.hairlineWidth,
+    opacity: 0.75,
+    zIndex: 1,
   },
   separator: {
     height: StyleSheet.hairlineWidth,
@@ -349,6 +416,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     paddingVertical: 12,
     borderRadius: Radius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  bannerAccentBar: {
+    width: 3,
+    alignSelf: 'stretch',
+    borderRadius: 2,
   },
   bannerText: {
     flex: 1,
@@ -358,14 +432,14 @@ const styles = StyleSheet.create({
   },
   segmentedTrack: {
     flexDirection: 'row',
-    padding: 3,
-    borderRadius: Radius.sm,
-    gap: 2,
+    padding: 4,
+    borderRadius: Radius.md,
+    gap: 4,
   },
   segmentedTab: {
     flex: 1,
-    minHeight: 36,
-    borderRadius: 8,
+    minHeight: 38,
+    borderRadius: Radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Space.sm,
@@ -384,7 +458,7 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   grabber: {
-    width: 36,
+    width: 38,
     height: 5,
     borderRadius: 3,
   },
@@ -404,7 +478,7 @@ const styles = StyleSheet.create({
   },
   sheetLeftLabel: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   sheetCenter: {
     flex: 1,
@@ -419,9 +493,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   sheetCloseCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -446,11 +520,11 @@ const styles = StyleSheet.create({
   },
   buttonTextRegular: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: -0.2,
   },
   buttonTextCompact: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });
