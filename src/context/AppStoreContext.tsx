@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { AppPalette, Palette } from '@/constants/designSystem';
-import { createInitialSeedState } from '@/data/seedData';
+import { createInitialSeedState, DEMO_ACCOUNTS } from '@/data/seedData';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
   fetchAuthenticatedBundle,
@@ -38,7 +38,7 @@ import {
   verifyPassword,
 } from '@/utils/crypto';
 
-const STORAGE_KEY = '@palyapont_mvp_state_v2';
+const STORAGE_KEY = '@palyapont_mvp_state_v3';
 const THEME_PREF_KEY = '@palyapont_theme_pref_v1';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -146,7 +146,10 @@ function emptySupabaseShellState(): PalyapontPersistedState {
 }
 
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
-  const backendMode: 'supabase' | 'local' = isSupabaseConfigured ? 'supabase' : 'local';
+  const [localDemoOverride, setLocalDemoOverride] = useState(false);
+  const localDemoOverrideRef = useRef(false);
+  const backendMode: 'supabase' | 'local' =
+    isSupabaseConfigured && !localDemoOverride ? 'supabase' : 'local';
   const [state, setState] = useState<PalyapontPersistedState>(() =>
     backendMode === 'supabase' ? emptySupabaseShellState() : createInitialSeedState()
   );
@@ -170,16 +173,18 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadSupabaseForUser = useCallback(async (userId: string | null) => {
-    if (!supabase) return;
+    if (!supabase || localDemoOverrideRef.current) return;
     setSyncError(null);
     if (!userId) {
       try {
         const center = await fetchPublicCenterSettings();
+        if (localDemoOverrideRef.current) return;
         setState((prev) => ({
           ...emptySupabaseShellState(),
           center: center ?? prev.center,
         }));
       } catch {
+        if (localDemoOverrideRef.current) return;
         setState(emptySupabaseShellState());
       }
       return;
@@ -187,6 +192,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const bundle = await fetchAuthenticatedBundle(userId);
+      if (localDemoOverrideRef.current) return;
       setState({
         center: bundle.center,
         users: [bundle.currentUser],
@@ -197,6 +203,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         currentUserId: bundle.currentUser.id,
       });
     } catch (err) {
+      if (localDemoOverrideRef.current) return;
       const msg = err instanceof Error ? err.message : 'Supabase szinkronizálási hiba.';
       setSyncError(msg);
       setState(emptySupabaseShellState());
@@ -211,7 +218,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       client.auth
         .getSession()
         .then(async ({ data }) => {
-          if (!active) return;
+          if (!active || localDemoOverrideRef.current) return;
           await loadSupabaseForUser(data.session?.user?.id ?? null);
         })
         .finally(() => {
@@ -221,7 +228,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const {
         data: { subscription },
       } = client.auth.onAuthStateChange((_event, session) => {
-        if (!active) return;
+        if (!active || localDemoOverrideRef.current) return;
         loadSupabaseForUser(session?.user?.id ?? null);
       });
 
@@ -229,6 +236,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         active = false;
         subscription.unsubscribe();
       };
+    }
+
+    if (localDemoOverride) {
+      setIsHydrated(true);
+      return;
     }
 
     AsyncStorage.getItem(STORAGE_KEY)
@@ -252,7 +264,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [backendMode, loadSupabaseForUser]);
+  }, [backendMode, localDemoOverride, loadSupabaseForUser]);
 
   // Realtime sync in Supabase mode when logged in
   useEffect(() => {
@@ -317,19 +329,76 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [userNotifications]
   );
 
+  const quickLoginDemo = useCallback(
+    async (userId: string): Promise<ActionResult<User>> => {
+      if (isSupabaseConfigured && !localDemoOverrideRef.current) {
+        localDemoOverrideRef.current = true;
+        setLocalDemoOverride(true);
+        setSyncError(null);
+        supabase?.auth.signOut().catch(() => {});
+
+        let baseState = createInitialSeedState();
+        try {
+          const raw = await AsyncStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as PalyapontPersistedState;
+            if (
+              parsed &&
+              Array.isArray(parsed.users) &&
+              Array.isArray(parsed.courts) &&
+              parsed.users.some((u) => u.id === userId)
+            ) {
+              baseState = parsed;
+            }
+          }
+        } catch {
+          // Use fresh seed state
+        }
+
+        const user = baseState.users.find((u) => u.id === userId);
+        if (!user) {
+          localDemoOverrideRef.current = false;
+          setLocalDemoOverride(false);
+          return { ok: false, error: 'A demó fiók nem található.' };
+        }
+
+        const nextState: PalyapontPersistedState = {
+          ...baseState,
+          currentUserId: user.id,
+        };
+        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)).catch(() => {});
+        setState(nextState);
+        return { ok: true, data: user };
+      }
+
+      const user = state.users.find((u) => u.id === userId);
+      if (!user) return { ok: false, error: 'A demó fiók nem található.' };
+      updateLocalState((prev) => ({ ...prev, currentUserId: user.id }));
+      return { ok: true, data: user };
+    },
+    [state.users, updateLocalState]
+  );
+
   const login = useCallback(
     async (email: string, password: string): Promise<ActionResult<User>> => {
+      const normEmail = normalizeEmail(email);
+
       if (backendMode === 'supabase') {
         try {
           const authUser = await signInWithSupabase(email, password);
           await loadSupabaseForUser(authUser.id);
           return { ok: true };
         } catch (err) {
+          const demoMatch = DEMO_ACCOUNTS.find(
+            (acc) => normalizeEmail(acc.email) === normEmail && acc.password === password
+          );
+          if (demoMatch) {
+            return quickLoginDemo(demoMatch.id);
+          }
           return { ok: false, error: err instanceof Error ? err.message : 'Sikertelen belépés.' };
         }
       }
 
-      const normEmail = normalizeEmail(email);
       const user = state.users.find((u) => normalizeEmail(u.email) === normEmail);
       if (!user || !verifyPassword(password, user.passwordHash)) {
         return { ok: false, error: 'Hibás e-mail-cím vagy jelszó.' };
@@ -337,20 +406,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       updateLocalState((prev) => ({ ...prev, currentUserId: user.id }));
       return { ok: true, data: user };
     },
-    [backendMode, loadSupabaseForUser, state.users, updateLocalState]
-  );
-
-  const quickLoginDemo = useCallback(
-    async (userId: string): Promise<ActionResult<User>> => {
-      if (backendMode === 'supabase') {
-        return { ok: false, error: 'Élő Supabase módban jelentkezz be valós fiókkal.' };
-      }
-      const user = state.users.find((u) => u.id === userId);
-      if (!user) return { ok: false, error: 'A demó fiók nem található.' };
-      updateLocalState((prev) => ({ ...prev, currentUserId: user.id }));
-      return { ok: true, data: user };
-    },
-    [backendMode, state.users, updateLocalState]
+    [backendMode, loadSupabaseForUser, quickLoginDemo, state.users, updateLocalState]
   );
 
   const register = useCallback(
@@ -500,6 +556,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    if (localDemoOverrideRef.current) {
+      updateLocalState((prev) => ({ ...prev, currentUserId: null }));
+      localDemoOverrideRef.current = false;
+      setLocalDemoOverride(false);
+      setState((prev) => ({ ...emptySupabaseShellState(), center: prev.center }));
+      return;
+    }
     if (backendMode === 'supabase' && supabase) {
       await supabase.auth.signOut();
       setState((prev) => ({ ...emptySupabaseShellState(), center: prev.center }));

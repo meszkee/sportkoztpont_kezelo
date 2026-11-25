@@ -42,7 +42,6 @@ export default function ProfileScreen() {
     backendMode,
     state,
     currentUser,
-    login,
     logout,
     quickLoginDemo,
     refreshSupabaseData,
@@ -328,7 +327,7 @@ export default function ProfileScreen() {
                           onPress={async () => {
                             if (active) return;
                             setSwitchError(null);
-                            const res = await login(acc.email, acc.password);
+                            const res = await quickLoginDemo(acc.id);
                             if (!res.ok && res.error) {
                               setSwitchError(res.error);
                             }

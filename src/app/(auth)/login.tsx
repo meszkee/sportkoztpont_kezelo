@@ -40,7 +40,7 @@ import { DEMO_ACCOUNTS, DemoAccountPreset } from '@/data/seedData';
 
 export default function LoginScreen() {
   const { palette, isDark } = useAppPalette();
-  const { backendMode, syncError, state, login, quickLoginDemo } = useAppStore();
+  const { syncError, state, login, quickLoginDemo } = useAppStore();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -63,19 +63,9 @@ export default function LoginScreen() {
 
   const handleQuickLogin = async (acc: DemoAccountPreset) => {
     setError(null);
-    if (backendMode === 'local') {
-      const res = await quickLoginDemo(acc.id);
-      if (!res.ok) {
-        setError(res.error ?? 'Sikertelen belépés.');
-      }
-      return;
-    }
-
-    setEmail(acc.email);
-    setPassword(acc.password);
     setSubmitting(true);
     try {
-      const res = await login(acc.email, acc.password);
+      const res = await quickLoginDemo(acc.id);
       if (!res.ok) {
         setError(res.error ?? 'Sikertelen belépés.');
       }
@@ -218,7 +208,7 @@ export default function LoginScreen() {
               <View style={styles.sectionBlock}>
                 <IOSSectionHeader
                   title="Gyors bejelentkezés"
-                  rightLabel={backendMode === 'supabase' ? 'Supabase' : 'Helyi demó'}
+                  rightLabel="Demó fiókok"
                 />
                 <IOSGroupedCard>
                   {DEMO_ACCOUNTS.map((acc, idx) => {
