@@ -52,7 +52,11 @@ export default function ProfileScreen() {
   const [switchError, setSwitchError] = useState<string | null>(null);
 
   const barAnim = useRef(new Animated.Value(0)).current;
-  const scorePct = currentUser ? Math.max(0, Math.min(100, currentUser.reliabilityPoints)) : 0;
+  const maxPoints = state.scoringRules?.maxPoints ?? 100;
+  const threshold = state.scoringRules?.restrictionThreshold ?? 50;
+  const scorePct = currentUser
+    ? Math.max(0, Math.min(100, Math.round((currentUser.reliabilityPoints / Math.max(1, maxPoints)) * 100)))
+    : 0;
 
   useEffect(() => {
     barAnim.setValue(0);
@@ -66,8 +70,8 @@ export default function ProfileScreen() {
 
   if (!currentUser) return null;
 
-  const limitCheck = checkUserBookingLimit(currentUser, state.bookings);
-  const isRestricted = currentUser.role === 'player' && currentUser.reliabilityPoints < 50;
+  const limitCheck = checkUserBookingLimit(currentUser, state.bookings, new Date(), threshold);
+  const isRestricted = currentUser.role === 'player' && currentUser.reliabilityPoints < threshold;
 
   const initials = currentUser.name
     .split(' ')
@@ -158,7 +162,7 @@ export default function ProfileScreen() {
                       { color: isRestricted ? palette.warning : palette.accent },
                     ]}>
                     {currentUser.reliabilityPoints}
-                    <Text style={styles.scoreMax}> / 100</Text>
+                    <Text style={styles.scoreMax}> / {maxPoints}</Text>
                   </Text>
                 </View>
 
@@ -182,7 +186,7 @@ export default function ProfileScreen() {
             <IOSBanner
               tone="warning"
               icon="alert-circle-outline"
-              text={`50 pont alatt vagy: max. 1 aktív foglalás (${limitCheck.activeCount}/1).`}
+              text={`${threshold} pont alatt vagy: max. 1 aktív foglalás (${limitCheck.activeCount}/1).`}
             />
           ) : null}
 

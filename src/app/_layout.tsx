@@ -46,15 +46,22 @@ function RootNavigator() {
   }, [isHydrated]);
 
   const inAuthGroup = segments[0] === '(auth)';
+  const inInviteRoute = segments[0] === 'invite';
 
   useEffect(() => {
     if (!isHydrated || !rootNavState?.key) return;
-    if (!currentUser && !inAuthGroup) {
+    if (!currentUser && !inAuthGroup && !inInviteRoute) {
       router.replace('/(auth)/login');
     } else if (currentUser && inAuthGroup) {
-      router.replace('/(tabs)');
+      if (currentUser.role === 'manager') {
+        router.replace('/(tabs)/admin');
+      } else if (currentUser.role === 'receptionist') {
+        router.replace('/(tabs)/bookings');
+      } else {
+        router.replace('/(tabs)');
+      }
     }
-  }, [isHydrated, rootNavState?.key, currentUser, inAuthGroup, router]);
+  }, [isHydrated, rootNavState?.key, currentUser, inAuthGroup, inInviteRoute, router]);
 
   if (!isHydrated) {
     return (
@@ -67,11 +74,18 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={navTheme}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(tabs)" />
-      </Stack>
+      <View style={[styles.root, { backgroundColor: palette.canvas }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: palette.canvas },
+          }}>
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="invite/[token]" />
+        </Stack>
+      </View>
     </ThemeProvider>
   );
 }
@@ -87,6 +101,9 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   loader: {
     flex: 1,
     alignItems: 'center',

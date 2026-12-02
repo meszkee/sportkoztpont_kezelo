@@ -46,6 +46,7 @@ export default function ManagerAdminScreen() {
     state,
     currentUser,
     updateCenterSettings,
+    updateScoringRules,
     createCourt,
     updateCourt,
     getAffectedBookingsForCourtDeletion,
@@ -57,6 +58,17 @@ export default function ManagerAdminScreen() {
   const [centerAddress, setCenterAddress] = useState(state.center.address);
   const [centerLat, setCenterLat] = useState(String(state.center.latitude));
   const [centerLng, setCenterLng] = useState(String(state.center.longitude));
+  const [noShowPenalty, setNoShowPenalty] = useState(String(state.scoringRules.noShowPenalty));
+  const [lateCancelPenalty, setLateCancelPenalty] = useState(
+    String(state.scoringRules.lateCancelPenalty)
+  );
+  const [attendanceBonus, setAttendanceBonus] = useState(
+    String(state.scoringRules.attendanceBonus)
+  );
+  const [restrictionThreshold, setRestrictionThreshold] = useState(
+    String(state.scoringRules.restrictionThreshold)
+  );
+  const [maxPoints, setMaxPoints] = useState(String(state.scoringRules.maxPoints));
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const [courtModalVisible, setCourtModalVisible] = useState(false);
@@ -69,6 +81,14 @@ export default function ManagerAdminScreen() {
     setCenterLat(String(state.center.latitude));
     setCenterLng(String(state.center.longitude));
   }, [state.center]);
+
+  useEffect(() => {
+    setNoShowPenalty(String(state.scoringRules.noShowPenalty));
+    setLateCancelPenalty(String(state.scoringRules.lateCancelPenalty));
+    setAttendanceBonus(String(state.scoringRules.attendanceBonus));
+    setRestrictionThreshold(String(state.scoringRules.restrictionThreshold));
+    setMaxPoints(String(state.scoringRules.maxPoints));
+  }, [state.scoringRules]);
 
   useEffect(() => {
     if (!feedback) return;
@@ -107,6 +127,21 @@ export default function ManagerAdminScreen() {
       setFeedback('Sportközpont adatai és GPS-koordinátái mentve.');
     } else {
       setFeedback(res.error ?? 'Hiba a mentéskor.');
+    }
+  };
+
+  const handleSaveScoringRules = async () => {
+    const res = await updateScoringRules({
+      noShowPenalty: Number(noShowPenalty),
+      lateCancelPenalty: Number(lateCancelPenalty),
+      attendanceBonus: Number(attendanceBonus),
+      restrictionThreshold: Number(restrictionThreshold),
+      maxPoints: Number(maxPoints),
+    });
+    if (res.ok) {
+      setFeedback('Pontrendszer szabályai mentve (csak a jövőbeli eseményekre érvényesek).');
+    } else {
+      setFeedback(res.error ?? 'Hiba a pontszabályok mentésekor.');
     }
   };
 
@@ -453,6 +488,119 @@ export default function ManagerAdminScreen() {
               icon="save-outline"
               fullWidth
               onPress={handleSaveCenter}
+            />
+          </View>
+
+          {/* Scoring Rules Configuration (US-14 / AGI-40) */}
+          <View style={styles.centerSection}>
+            <IOSSectionHeader title="Pontrendszer szabályai (US-14)" />
+            <IOSGroupedCard style={styles.settingsCard}>
+              <IOSBanner
+                tone="info"
+                icon="information-circle-outline"
+                text="A módosított pontszabályok csak a mentés utáni foglalásokra és eseményekre érvényesülnek; a korábbi pontnapló-bejegyzések változatlanok maradnak."
+              />
+
+              <View style={styles.gpsRow}>
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                    No-show levonás (pt)
+                  </Text>
+                  <View
+                    style={[
+                      styles.fieldBox,
+                      { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                    ]}>
+                    <TextInput
+                      value={noShowPenalty}
+                      onChangeText={setNoShowPenalty}
+                      keyboardType="numeric"
+                      style={[styles.fieldInput, IOSType.tabular, { color: palette.text }]}
+                    />
+                  </View>
+                </View>
+
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                    Késői lemondás (pt)
+                  </Text>
+                  <View
+                    style={[
+                      styles.fieldBox,
+                      { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                    ]}>
+                    <TextInput
+                      value={lateCancelPenalty}
+                      onChangeText={setLateCancelPenalty}
+                      keyboardType="numeric"
+                      style={[styles.fieldInput, IOSType.tabular, { color: palette.text }]}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.gpsRow}>
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                    Megjelenési bónusz (+pt)
+                  </Text>
+                  <View
+                    style={[
+                      styles.fieldBox,
+                      { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                    ]}>
+                    <TextInput
+                      value={attendanceBonus}
+                      onChangeText={setAttendanceBonus}
+                      keyboardType="numeric"
+                      style={[styles.fieldInput, IOSType.tabular, { color: palette.text }]}
+                    />
+                  </View>
+                </View>
+
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                    Korlátozási küszöb (pt)
+                  </Text>
+                  <View
+                    style={[
+                      styles.fieldBox,
+                      { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                    ]}>
+                    <TextInput
+                      value={restrictionThreshold}
+                      onChangeText={setRestrictionThreshold}
+                      keyboardType="numeric"
+                      style={[styles.fieldInput, IOSType.tabular, { color: palette.text }]}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
+                  Maximális pontszám (plafon)
+                </Text>
+                <View
+                  style={[
+                    styles.fieldBox,
+                    { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+                  ]}>
+                  <TextInput
+                    value={maxPoints}
+                    onChangeText={setMaxPoints}
+                    keyboardType="numeric"
+                    style={[styles.fieldInput, IOSType.tabular, { color: palette.text }]}
+                  />
+                </View>
+              </View>
+            </IOSGroupedCard>
+
+            <IOSButton
+              label="Pontszabályok mentése"
+              icon="shield-checkmark-outline"
+              fullWidth
+              onPress={handleSaveScoringRules}
             />
           </View>
         </View>

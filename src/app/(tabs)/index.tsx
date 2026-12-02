@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { Redirect } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -217,8 +218,9 @@ export default function CalendarBookingScreen() {
     return map;
   }, [state.courts, selectedDate, state.bookings, state.closures, currentUser]);
 
+  const threshold = state.scoringRules?.restrictionThreshold ?? 50;
   const limitCheck = currentUser
-    ? checkUserBookingLimit(currentUser, state.bookings)
+    ? checkUserBookingLimit(currentUser, state.bookings, new Date(), threshold)
     : { allowed: true, activeCount: 0 };
 
   const freeSlots = useMemo(
@@ -258,6 +260,14 @@ export default function CalendarBookingScreen() {
     outputRange: [0.975, 1],
   });
 
+  if (currentUser && currentUser.role !== 'player') {
+    return (
+      <Redirect
+        href={currentUser.role === 'manager' ? '/(tabs)/admin' : '/(tabs)/bookings'}
+      />
+    );
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
       <ScrollView
@@ -271,11 +281,11 @@ export default function CalendarBookingScreen() {
               transform: [{ translateY: stageTranslateY }, { scale: stageScale }],
             },
           ]}>
-          {currentUser && currentUser.role === 'player' && currentUser.reliabilityPoints < 50 ? (
+          {currentUser && currentUser.role === 'player' && currentUser.reliabilityPoints < threshold ? (
             <IOSBanner
               tone="warning"
               icon="shield-half-outline"
-              text={`50 pont alatti korlátozás (${currentUser.reliabilityPoints} pt): egyszerre legfeljebb 1 aktív foglalásod lehet (jelenleg: ${limitCheck.activeCount}/1).`}
+              text={`${threshold} pont alatti korlátozás (${currentUser.reliabilityPoints} pt): egyszerre legfeljebb 1 aktív foglalásod lehet (jelenleg: ${limitCheck.activeCount}/1).`}
             />
           ) : null}
 

@@ -181,7 +181,7 @@ export function getSlotState(
 }
 
 /**
- * US-02: Player with < 50 reliability points may only hold 1 active upcoming booking at a time.
+ * US-02 / US-14: Player below restriction threshold (default 50 points) may only hold 1 active upcoming booking at a time.
  */
 export function getActiveUpcomingBookingsCount(
   userId: string,
@@ -199,14 +199,23 @@ export function getActiveUpcomingBookingsCount(
 export function checkUserBookingLimit(
   user: User,
   bookings: Booking[],
-  now = new Date()
+  now = new Date(),
+  restrictionThreshold = 50
 ): { allowed: boolean; reason?: string; activeCount: number } {
   const activeCount = getActiveUpcomingBookingsCount(user.id, bookings, now);
-  if (user.role === 'player' && user.reliabilityPoints < 50 && activeCount >= 1) {
+  if (user.role !== 'player') {
     return {
       allowed: false,
       activeCount,
-      reason: `50 pont alatti megbízhatósággal (${user.reliabilityPoints} pont) egyszerre legfeljebb 1 aktív foglalásod lehet.`,
+      reason:
+        'Pályát csak játékos fiókkal lehet foglalni; recepciós és vezető számára ez a funkció nem elérhető.',
+    };
+  }
+  if (user.reliabilityPoints < restrictionThreshold && activeCount >= 1) {
+    return {
+      allowed: false,
+      activeCount,
+      reason: `${restrictionThreshold} pont alatti megbízhatósággal (${user.reliabilityPoints} pont) egyszerre legfeljebb 1 aktív foglalásod lehet.`,
     };
   }
   return { allowed: true, activeCount };

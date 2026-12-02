@@ -9,6 +9,14 @@ Expo (React Native + Web) alkalmazás a **PályaPont** sportközpont-foglaló re
 - **US-12 – Osztható terem:** szülőterem és részpályák (pl. `Nagyterem` ↔ `Kosár A`, `Kosár B`) kölcsönös kizárása, miközben a részpályák párhuzamosan foglalhatók.
 - **US-02 – Szabad időpontok és foglalás:** 14 napos naptár órás bontásban, óradíj és fejenkénti ár **dinárban (`din` / `RSD`)**, *„Fizetés a helyszínen”* jelzés, 24 órás lemondási szabály, valamint 50 pont alatti korlátozás (egyszerre max. 1 aktív foglalás).
 
+## Sprint 2 funkciók (31 SP)
+
+- **US-14 – Pontrendszer szabályai:** vezetői beállító felület (`scoring_rules` tábla) a no-show levonás, késői lemondás, megjelenési bónusz, korlátozási küszöb és maximális pontszám dinamikus konfigurálásához (csak jövőbeli eseményekre hat).
+- **US-05 – GPS-es bejelentkezés („Megérkeztem” gomb és no-show logika):** egyszeri GDPR helyadat-tájékoztató, gombnyomásos GPS (`expo-location`) 150 m-es Haversine ellenőrzéssel (koordináta tárolása nélkül), 15 perces előzetes ablak, valamint automatikus 15 perces no-show és záró kijelentkeztető job (`process_palyapont_attendance_jobs` + `attendance-jobs` Edge Function).
+- **US-03 – Meghívó link és vendég-visszaigazolás regisztráció nélkül:** egyedi meghívó token foglalásonként, nyilvános `/invite/[token]` oldal fiók nélküli *„Jövök” / „Nem jövök”* visszajelzéssel, regisztrált játékos válaszkezeléssel, vendég GPS check-innel és visszaigazolt létszám összesítéssel.
+- **US-06 – Ki van már ott:** élő résztvevői jelenléti lista (*Megérkezett*, *Visszaigazolt, még nincs ott*, *Nem jön*) Supabase Realtime + 30 mp-es frissítéssel.
+- **US-07, US-09, US-10 – Recepciós napi nézet és jelenlét-kezelés:** napi időrend és *„Élő jelenlét”* sáv, egykattintásos kézi check-in GPS nélkül (audit-naplózva), valamint aznapi no-show visszavonása kötelező indoklással és pont-visszaírással.
+
 ## Telepítés és indítás
 
 1. Csomagok telepítése:
@@ -24,10 +32,11 @@ Expo (React Native + Web) alkalmazás a **PályaPont** sportközpont-foglaló re
    *(Ha a `.env` nincs kitöltve, az alkalmazás helyi demó módban indul el beépített tesztfiókokkal.)*
 
 3. Adatbázis séma és RLS migráció futtatása:
-   - Nyisd meg a `supabase/migrations/20261118143127_palyapont_sprint1.sql` fájlt, és futtasd le a Supabase Dashboard **SQL Editor**-ában (vagy `npx supabase db push` paranccsal).
+   - Futtasd le a `supabase/migrations/` mappában lévő migrációs SQL fájlokat időrendben (Sprint 1: `20261118143127_palyapont_sprint1.sql`, majd az árazási migrációk, és Sprint 2: `20261202120000_palyapont_sprint2.sql`) a Supabase Dashboard **SQL Editor**-ában (vagy `npx supabase db push` paranccsal).
 
-4. Alkalmazás indítása:
+4. Alkalmazás indítása és tesztek:
    ```bash
    npx expo start -c
+   npm test
    ```
    Webes nézethez válaszd a `w` opciót vagy futtasd az `npm run web` parancsot.

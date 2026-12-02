@@ -2,23 +2,34 @@ import { supabase } from '@/lib/supabase';
 import {
   AppNotification,
   Booking,
+  BookingInviteDetails,
+  BookingParticipant,
+  BookingStatus,
+  CheckinAuditLog,
+  CheckInMethod,
   Court,
   CourtClosure,
   PointEvent,
+  RsvpStatus,
+  ScoringRules,
   SportCenterSettings,
   SportType,
   User,
   UserRole,
 } from '@/types/domain';
+import { DEFAULT_SCORING_RULES } from '@/utils/attendanceRules';
 import { toDateKey } from '@/utils/bookingRules';
 import { normalizeEmail, normalizePhone } from '@/utils/crypto';
 
 export interface SupabaseHydratedPayload {
   center: SportCenterSettings;
+  scoringRules: ScoringRules;
   currentUser: User;
   courts: Court[];
   closures: CourtClosure[];
   bookings: Booking[];
+  participants: BookingParticipant[];
+  auditLogs: CheckinAuditLog[];
   notifications: AppNotification[];
 }
 
@@ -29,6 +40,7 @@ interface DbProfileRow {
   phone: string;
   role: UserRole;
   reliability_points: number;
+  gdpr_location_accepted_at?: string | null;
   is_active: boolean;
   created_at: string;
 }
@@ -40,6 +52,15 @@ interface DbPointEventRow {
   reason: string;
   booking_id: string | null;
   created_at: string;
+}
+
+interface DbScoringRulesRow {
+  no_show_penalty: number;
+  late_cancel_penalty: number;
+  attendance_bonus: number;
+  restriction_threshold: number;
+  max_points: number;
+  updated_at: string;
 }
 
 interface DbCourtRow {
@@ -72,9 +93,43 @@ interface DbBookingRow {
   booking_hour: number;
   participants_count: number;
   total_price: number;
-  status: 'active' | 'cancelled' | 'cancelled_by_closure';
+  status: BookingStatus;
+  invite_token?: string | null;
+  checked_in_count?: number | null;
+  attendance_bonus_awarded?: boolean | null;
+  no_show_penalty_applied?: number | null;
+  no_show_reverted_at?: string | null;
+  no_show_revert_reason?: string | null;
+  no_show_reverted_by?: string | null;
+  completed_at?: string | null;
   created_at: string;
   cancelled_at: string | null;
+}
+
+interface DbParticipantRow {
+  id: string;
+  booking_id: string;
+  user_id: string | null;
+  guest_key: string | null;
+  display_name: string;
+  is_organizer: boolean;
+  rsvp_status: RsvpStatus;
+  rsvp_at: string;
+  checked_in_at: string | null;
+  checked_out_at: string | null;
+  check_in_method: CheckInMethod | null;
+  checked_in_by: string | null;
+  check_in_distance_meters: number | null;
+}
+
+interface DbAuditLogRow {
+  id: string;
+  booking_id: string;
+  participant_id: string | null;
+  actor_user_id: string | null;
+  action: CheckinAuditLog['action'];
+  details: Record<string, unknown> | null;
+  created_at: string;
 }
 
 interface DbBusySlotRow {
@@ -130,8 +185,46 @@ function mapBooking(row: DbBookingRow): Booking {
     participantsCount: row.participants_count,
     totalPrice: row.total_price,
     status: row.status,
+    inviteToken: row.invite_token ?? undefined,
+    checkedInCount: row.checked_in_count ?? 0,
+    attendanceBonusAwarded: Boolean(row.attendance_bonus_awarded),
+    noShowPenaltyApplied: row.no_show_penalty_applied ?? 0,
+    noShowRevertedAt: row.no_show_reverted_at ?? null,
+    noShowRevertReason: row.no_show_revert_reason ?? null,
+    noShowRevertedBy: row.no_show_reverted_by ?? null,
+    completedAt: row.completed_at ?? null,
     createdAt: row.created_at,
     cancelledAt: row.cancelled_at ?? undefined,
+  };
+}
+
+function mapParticipant(row: DbParticipantRow): BookingParticipant {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    userId: row.user_id,
+    guestKey: row.guest_key,
+    displayName: row.display_name,
+    isOrganizer: row.is_organizer,
+    rsvpStatus: row.rsvp_status,
+    rsvpAt: row.rsvp_at,
+    checkedInAt: row.checked_in_at,
+    checkedOutAt: row.checked_out_at,
+    checkInMethod: row.check_in_method,
+    checkedInBy: row.checked_in_by,
+    checkInDistanceMeters: row.check_in_distance_meters,
+  };
+}
+
+function mapAuditLog(row: DbAuditLogRow): CheckinAuditLog {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    participantId: row.participant_id,
+    actorUserId: row.actor_user_id,
+    action: row.action,
+    details: row.details ?? {},
+    createdAt: row.created_at,
   };
 }
 
@@ -167,16 +260,26 @@ export async function fetchPublicCenterSettings(): Promise<SportCenterSettings |
 export async function fetchAuthenticatedBundle(userId: string): Promise<SupabaseHydratedPayload> {
   if (!supabase) throw new Error('Supabase nincs konfigurálva.');
 
+  // Run server-side attendance lifecycle check softly before hydrating
+  try {
+    await supabase.rpc('process_palyapont_attendance_jobs');
+  } catch {
+    // Non-fatal if Sprint 2 migration has not been pushed yet
+  }
+
   const today = new Date();
   const endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 21);
 
   const [
     centerRes,
+    scoringRes,
     profileRes,
     pointEventsRes,
     courtsRes,
     closuresRes,
     bookingsRes,
+    participantsRes,
+    auditLogsRes,
     busySlotsRes,
     notifsRes,
   ] = await Promise.all([
@@ -186,8 +289,17 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
       .eq('id', 1)
       .single(),
     supabase
+      .from('scoring_rules')
+      .select(
+        'no_show_penalty, late_cancel_penalty, attendance_bonus, restriction_threshold, max_points, updated_at'
+      )
+      .eq('id', 1)
+      .maybeSingle(),
+    supabase
       .from('profiles')
-      .select('id, name, email, phone, role, reliability_points, is_active, created_at')
+      .select(
+        'id, name, email, phone, role, reliability_points, gdpr_location_accepted_at, is_active, created_at'
+      )
       .eq('id', userId)
       .single(),
     supabase
@@ -208,9 +320,20 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     supabase
       .from('bookings')
       .select(
-        'id, court_id, user_id, user_name, booking_date, booking_hour, participants_count, total_price, status, created_at, cancelled_at'
+        'id, court_id, user_id, user_name, booking_date, booking_hour, participants_count, total_price, status, invite_token, checked_in_count, attendance_bonus_awarded, no_show_penalty_applied, no_show_reverted_at, no_show_revert_reason, no_show_reverted_by, completed_at, created_at, cancelled_at'
       )
       .order('booking_date', { ascending: true }),
+    supabase
+      .from('booking_participants')
+      .select(
+        'id, booking_id, user_id, guest_key, display_name, is_organizer, rsvp_status, rsvp_at, checked_in_at, checked_out_at, check_in_method, checked_in_by, check_in_distance_meters'
+      )
+      .order('rsvp_at', { ascending: true }),
+    supabase
+      .from('checkin_audit_logs')
+      .select('id, booking_id, participant_id, actor_user_id, action, details, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100),
     supabase.rpc('get_calendar_busy_slots', {
       p_start_date: toDateKey(today),
       p_end_date: toDateKey(endDate),
@@ -274,6 +397,18 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     }
   }
 
+  const scoringRow = scoringRes.data as DbScoringRulesRow | null;
+  const scoringRules: ScoringRules = scoringRow
+    ? {
+        noShowPenalty: scoringRow.no_show_penalty,
+        lateCancelPenalty: scoringRow.late_cancel_penalty,
+        attendanceBonus: scoringRow.attendance_bonus,
+        restrictionThreshold: scoringRow.restriction_threshold,
+        maxPoints: scoringRow.max_points,
+        updatedAt: scoringRow.updated_at,
+      }
+    : DEFAULT_SCORING_RULES;
+
   const currentUser: User = {
     id: profileRow.id,
     name: profileRow.name,
@@ -284,6 +419,7 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     emailVerified: true,
     reliabilityPoints: profileRow.reliability_points,
     pointHistory,
+    gdprLocationAcceptedAt: profileRow.gdpr_location_accepted_at ?? null,
     createdAt: profileRow.created_at,
   };
 
@@ -294,11 +430,140 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
       latitude: 47.4735,
       longitude: 19.0558,
     },
+    scoringRules,
     currentUser,
     courts: ((courtsRes.data ?? []) as DbCourtRow[]).map(mapCourt),
     closures: ((closuresRes.data ?? []) as DbClosureRow[]).map(mapClosure),
     bookings: mergedBookings,
+    participants: ((participantsRes.data ?? []) as DbParticipantRow[]).map(mapParticipant),
+    auditLogs: ((auditLogsRes.data ?? []) as DbAuditLogRow[]).map(mapAuditLog),
     notifications: ((notifsRes.data ?? []) as DbNotificationRow[]).map(mapNotification),
+  };
+}
+
+export async function updateScoringRulesWithSupabase(rules: ScoringRules): Promise<void> {
+  if (!supabase) throw new Error('Supabase nincs konfigurálva.');
+  const { error } = await supabase
+    .from('scoring_rules')
+    .update({
+      no_show_penalty: Math.round(rules.noShowPenalty),
+      late_cancel_penalty: Math.round(rules.lateCancelPenalty),
+      attendance_bonus: Math.round(rules.attendanceBonus),
+      restriction_threshold: Math.round(rules.restrictionThreshold),
+      max_points: Math.round(rules.maxPoints),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', 1);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchBookingInviteDetailsSupabase(
+  token: string
+): Promise<BookingInviteDetails> {
+  if (!supabase) throw new Error('Supabase nincs konfigurálva.');
+  const { data, error } = await supabase.rpc('get_booking_invite_details', {
+    p_token: token,
+  });
+  if (error) throw new Error(error.message);
+  return data as BookingInviteDetails;
+}
+
+export async function respondToBookingInviteSupabase(params: {
+  token: string;
+  rsvpStatus: 'going' | 'not_going';
+  displayName?: string;
+  guestKey?: string;
+}): Promise<BookingInviteDetails> {
+  if (!supabase) throw new Error('Supabase nincs konfigurálva.');
+  const { data, error } = await supabase.rpc('respond_to_booking_invite', {
+    p_token: params.token,
+    p_rsvp_status: params.rsvpStatus,
+    p_display_name: params.displayName ?? null,
+    p_guest_key: params.guestKey ?? null,
+  });
+  if (error) throw new Error(error.message);
+  return data as BookingInviteDetails;
+}
+
+export async function checkInWithGpsSupabase(params: {
+  bookingId?: string;
+  inviteToken?: string;
+  latitude: number;
+  longitude: number;
+  guestKey?: string;
+  guestName?: string;
+  acceptGdpr?: boolean;
+}): Promise<{ distanceMeters: number; checkedInCount: number; bonusAwarded: number }> {
+  if (!supabase) throw new Error('Supabase nincs konfigurálva.');
+  const { data, error } = await supabase.rpc('checkin_palyapont_booking', {
+    p_booking_id: params.bookingId ?? null,
+    p_invite_token: params.inviteToken ?? null,
+    p_latitude: params.latitude,
+    p_longitude: params.longitude,
+    p_guest_key: params.guestKey ?? null,
+    p_guest_name: params.guestName ?? null,
+    p_accept_gdpr: Boolean(params.acceptGdpr),
+  });
+  if (error) throw new Error(error.message);
+  const res = data as {
+    distanceMeters?: number;
+    checkedInCount?: number;
+    bonusAwarded?: number;
+  };
+  return {
+    distanceMeters: Number(res.distanceMeters ?? 0),
+    checkedInCount: Number(res.checkedInCount ?? 1),
+    bonusAwarded: Number(res.bonusAwarded ?? 0),
+  };
+}
+
+export async function receptionistManualCheckInSupabase(params: {
+  bookingId: string;
+  participantId?: string | null;
+  guestName?: string;
+}): Promise<{ checkedInCount: number; bonusAwarded: number }> {
+  if (!supabase) throw new Error('Supabase nincs konfigurálva.');
+  const { data, error } = await supabase.rpc('receptionist_manual_checkin', {
+    p_booking_id: params.bookingId,
+    p_participant_id: params.participantId ?? null,
+    p_guest_name: params.guestName?.trim() || null,
+  });
+  if (error) throw new Error(error.message);
+  const res = data as { checkedInCount?: number; bonusAwarded?: number };
+  return {
+    checkedInCount: Number(res.checkedInCount ?? 1),
+    bonusAwarded: Number(res.bonusAwarded ?? 0),
+  };
+}
+
+export async function revertNoShowSupabase(
+  bookingId: string,
+  reason: string
+): Promise<{ restoredPoints: number; newStatus: BookingStatus }> {
+  if (!supabase) throw new Error('Supabase nincs konfigurálva.');
+  const { data, error } = await supabase.rpc('revert_palyapont_no_show', {
+    p_booking_id: bookingId,
+    p_reason: reason,
+  });
+  if (error) throw new Error(error.message);
+  const res = data as { restoredPoints?: number; newStatus?: BookingStatus };
+  return {
+    restoredPoints: Number(res.restoredPoints ?? 0),
+    newStatus: res.newStatus ?? 'active',
+  };
+}
+
+export async function runAttendanceJobsSupabase(): Promise<{
+  noShowCount: number;
+  completedCount: number;
+}> {
+  if (!supabase) throw new Error('Supabase nincs konfigurálva.');
+  const { data, error } = await supabase.rpc('process_palyapont_attendance_jobs');
+  if (error) throw new Error(error.message);
+  const res = data as { no_show_count?: number; completed_count?: number };
+  return {
+    noShowCount: Number(res.no_show_count ?? 0),
+    completedCount: Number(res.completed_count ?? 0),
   };
 }
 

@@ -30,7 +30,9 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { palette } = useAppPalette();
   const { currentUser } = useAppStore();
+  const isPlayer = currentUser?.role === 'player';
   const isManager = currentUser?.role === 'manager';
+  const isStaff = currentUser?.role === 'receptionist' || currentUser?.role === 'manager';
   const bottomPad = Platform.OS === 'web' ? 10 : Math.max(insets.bottom, 10);
 
   return (
@@ -73,6 +75,7 @@ export default function TabsLayout() {
           name="index"
           options={{
             title: 'Időpontok',
+            href: isPlayer ? '/(tabs)' : null,
             tabBarIcon: ({ color, focused }) => (
               <TabPillIcon
                 name={focused ? 'calendar' : 'calendar-outline'}
@@ -86,7 +89,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="bookings"
           options={{
-            title: currentUser?.role === 'receptionist' ? 'Napi nézet' : 'Foglalásaim',
+            title: isStaff ? 'Napi nézet' : 'Foglalásaim',
             tabBarIcon: ({ color, focused }) => (
               <TabPillIcon
                 name={focused ? 'ticket' : 'ticket-outline'}

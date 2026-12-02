@@ -68,7 +68,8 @@ export function AppHeader() {
   };
 
   const topPad = Platform.OS === 'web' ? 10 : Math.max(insets.top, Space.sm);
-  const isRestricted = currentUser?.role === 'player' && currentUser.reliabilityPoints < 50;
+  const threshold = state.scoringRules?.restrictionThreshold ?? 50;
+  const isRestricted = currentUser?.role === 'player' && currentUser.reliabilityPoints < threshold;
 
   const sheetTranslateY = sheetAnim.interpolate({
     inputRange: [0, 1],
