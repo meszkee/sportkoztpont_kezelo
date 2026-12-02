@@ -6,22 +6,45 @@ import { AppPalette, Palette } from '@/constants/designSystem';
 import { createInitialSeedState, DEMO_ACCOUNTS } from '@/data/seedData';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import {
+  checkInWithGpsSupabase,
   fetchAuthenticatedBundle,
+  fetchBookingInviteDetailsSupabase,
   fetchPublicCenterSettings,
+  receptionistManualCheckInSupabase,
   registerWithSupabase,
+  respondToBookingInviteSupabase,
+  revertNoShowSupabase,
+  runAttendanceJobsSupabase,
   signInWithSupabase,
+  updateScoringRulesWithSupabase,
   verifyEmailOtpWithSupabase,
 } from '@/services/supabaseService';
 import {
   AppNotification,
   Booking,
+  BookingInviteDetails,
+  BookingParticipant,
+  BookingStatus,
+  CheckinAuditLog,
   Court,
   CourtClosure,
   PalyapontPersistedState,
+  ScoringRules,
   SportCenterSettings,
   SportType,
   User,
 } from '@/types/domain';
+import { runLocalAttendanceLifecycle } from '@/utils/attendanceLifecycle';
+import {
+  calculateHaversineDistanceMeters,
+  canRevertNoShow,
+  DEFAULT_SCORING_RULES,
+  generateInviteToken,
+  getCheckInWindowState,
+  MAX_CHECKIN_DISTANCE_METERS,
+  summarizeBookingParticipants,
+  validateScoringRules,
+} from '@/utils/attendanceRules';
 import {
   checkUserBookingLimit,
   findAffectedBookingsForClosure,
@@ -37,10 +60,43 @@ import {
   normalizePhone,
   verifyPassword,
 } from '@/utils/crypto';
+import { getOrCreateGuestKey } from '@/utils/locationService';
 
 const STORAGE_KEY = '@palyapont_mvp_state_v3';
 const LOCAL_DEMO_MODE_KEY = '@palyapont_demo_mode_v1';
 const THEME_PREF_KEY = '@palyapont_theme_pref_v1';
+
+function hydrateLocalSprint2Fields(candidate: PalyapontPersistedState): PalyapontPersistedState {
+  const seed = createInitialSeedState();
+  const bookings = (candidate.bookings ?? []).map((b) => ({
+    ...b,
+    inviteToken: b.inviteToken || `local-${b.id}`,
+    checkedInCount: b.checkedInCount ?? 0,
+  }));
+
+  const participants = Array.isArray(candidate.participants) ? [...candidate.participants] : [];
+  for (const b of bookings) {
+    if (b.userId !== '__other_player__' && !participants.some((p) => p.bookingId === b.id && p.userId === b.userId)) {
+      participants.push({
+        id: `part-org-${b.id}`,
+        bookingId: b.id,
+        userId: b.userId,
+        displayName: b.userName,
+        isOrganizer: true,
+        rsvpStatus: 'going',
+        rsvpAt: b.createdAt,
+      });
+    }
+  }
+
+  return {
+    ...candidate,
+    scoringRules: candidate.scoringRules ?? seed.scoringRules ?? DEFAULT_SCORING_RULES,
+    bookings,
+    participants,
+    auditLogs: Array.isArray(candidate.auditLogs) ? candidate.auditLogs : [],
+  };
+}
 
 async function loadPersistedLocalState(requiredUserId?: string): Promise<PalyapontPersistedState> {
   const seed = createInitialSeedState();
@@ -52,19 +108,19 @@ async function loadPersistedLocalState(requiredUserId?: string): Promise<Palyapo
         const existingIds = new Set(parsed.users.map((u) => u.id));
         const missingSeedUsers = seed.users.filter((u) => !existingIds.has(u.id));
         const mergedUsers = missingSeedUsers.length > 0 ? [...parsed.users, ...missingSeedUsers] : parsed.users;
-        const candidate: PalyapontPersistedState = {
+        const candidate = hydrateLocalSprint2Fields({
           ...parsed,
           users: mergedUsers,
-        };
+        });
         if (!requiredUserId || candidate.users.some((u) => u.id === requiredUserId)) {
-          return candidate;
+          return runLocalAttendanceLifecycle(candidate).nextState;
         }
       }
     }
   } catch {
     // Fall back to fresh seed state
   }
-  return seed;
+  return runLocalAttendanceLifecycle(seed).nextState;
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -125,8 +181,43 @@ interface AppStoreContextValue {
   ) => Promise<ActionResult>;
   cancelBooking: (bookingId: string) => Promise<ActionResult<{ penalized: boolean }>>;
 
-  // Manager: Courts, Closures, Divisible Halls (US-11, US-12)
+  // GPS Check-in & Attendance Lifecycle (US-05)
+  acceptGdprLocation: () => Promise<void>;
+  checkInWithGps: (
+    bookingId: string,
+    coords: { latitude: number; longitude: number },
+    acceptGdpr: boolean
+  ) => Promise<ActionResult<{ distanceMeters: number; bonusAwarded: number }>>;
+  runAttendanceJobs: () => Promise<ActionResult<{ noShowCount: number; completedCount: number }>>;
+
+  // Invite Links & Guest RSVP (US-03, US-06)
+  getBookingInviteDetails: (token: string) => Promise<ActionResult<BookingInviteDetails>>;
+  respondToInvite: (
+    token: string,
+    rsvpStatus: 'going' | 'not_going',
+    guestName?: string
+  ) => Promise<ActionResult<BookingInviteDetails>>;
+  checkInInviteGuestWithGps: (
+    token: string,
+    coords: { latitude: number; longitude: number },
+    guestName?: string,
+    acceptGdpr?: boolean
+  ) => Promise<ActionResult<{ distanceMeters: number; bonusAwarded: number }>>;
+
+  // Receptionist Actions (US-07, US-09, US-10)
+  receptionistManualCheckIn: (
+    bookingId: string,
+    participantId?: string | null,
+    guestName?: string
+  ) => Promise<ActionResult<{ checkedInCount: number; bonusAwarded: number }>>;
+  revertNoShow: (
+    bookingId: string,
+    reason: string
+  ) => Promise<ActionResult<{ restoredPoints: number; newStatus: BookingStatus }>>;
+
+  // Manager: Courts, Closures, Divisible Halls, Scoring Rules (US-11, US-12, US-14)
   updateCenterSettings: (settings: SportCenterSettings) => Promise<ActionResult>;
+  updateScoringRules: (rules: ScoringRules) => Promise<ActionResult>;
   createCourt: (input: CourtInput) => Promise<ActionResult>;
   updateCourt: (courtId: string, input: CourtInput) => Promise<ActionResult>;
   getAffectedBookingsForCourtDeletion: (courtId: string) => Booking[];
@@ -162,10 +253,13 @@ function emptySupabaseShellState(): PalyapontPersistedState {
       latitude: 47.4735,
       longitude: 19.0558,
     },
+    scoringRules: { ...DEFAULT_SCORING_RULES },
     users: [],
     courts: [],
     closures: [],
     bookings: [],
+    participants: [],
+    auditLogs: [],
     notifications: [],
     currentUserId: null,
   };
@@ -181,7 +275,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   );
   const [isHydrated, setIsHydrated] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [themePreference, setThemePreferenceState] = useState<ThemePreference>('system');
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>('dark');
 
   useEffect(() => {
     AsyncStorage.getItem(THEME_PREF_KEY)
@@ -221,10 +315,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       if (localDemoOverrideRef.current) return;
       setState({
         center: bundle.center,
+        scoringRules: bundle.scoringRules,
         users: [bundle.currentUser],
         courts: bundle.courts,
         closures: bundle.closures,
         bookings: bundle.bookings,
+        participants: bundle.participants,
+        auditLogs: bundle.auditLogs,
         notifications: bundle.notifications,
         currentUserId: bundle.currentUser.id,
       });
@@ -295,7 +392,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [backendMode, localDemoOverride, loadSupabaseForUser]);
 
-  // Realtime sync in Supabase mode when logged in
+  // Realtime sync in Supabase mode when logged in (includes Sprint 2 booking_participants & scoring_rules)
   useEffect(() => {
     if (backendMode !== 'supabase' || !supabase || !state.currentUserId) return;
     const uid = state.currentUserId;
@@ -308,6 +405,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         loadSupabaseForUser(uid);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+        loadSupabaseForUser(uid);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_participants' }, () => {
+        loadSupabaseForUser(uid);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'scoring_rules' }, () => {
         loadSupabaseForUser(uid);
       })
       .on(
@@ -334,6 +437,19 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  // 30-second live refresh & attendance lifecycle polling (US-06 / US-05)
+  useEffect(() => {
+    if (!isHydrated || !state.currentUserId) return;
+    const interval = setInterval(() => {
+      if (backendMode === 'supabase' && supabase) {
+        loadSupabaseForUser(state.currentUserId);
+      } else {
+        updateLocalState((prev) => runLocalAttendanceLifecycle(prev, new Date()).nextState);
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [backendMode, isHydrated, state.currentUserId, loadSupabaseForUser, updateLocalState]);
 
   const currentUser = useMemo(
     () => state.users.find((u) => u.id === state.currentUserId) ?? null,
@@ -371,7 +487,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       const baseState =
         state.users.some((u) => u.id === userId) && state.courts.length > 0
-          ? state
+          ? hydrateLocalSprint2Fields(state)
           : await loadPersistedLocalState(userId);
 
       const user = baseState.users.find((u) => u.id === userId);
@@ -379,13 +495,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'A demó fiók nem található.' };
       }
 
-      const nextState: PalyapontPersistedState = {
+      const lifecycleResult = runLocalAttendanceLifecycle({
         ...baseState,
         currentUserId: user.id,
+      });
+
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(lifecycleResult.nextState)).catch(() => {});
+      setState(lifecycleResult.nextState);
+      return {
+        ok: true,
+        data: lifecycleResult.nextState.users.find((u) => u.id === user.id) ?? user,
       };
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)).catch(() => {});
-      setState(nextState);
-      return { ok: true, data: user };
     },
     [state]
   );
@@ -414,7 +534,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       if (!user || !verifyPassword(password, user.passwordHash)) {
         return { ok: false, error: 'Hibás e-mail-cím vagy jelszó.' };
       }
-      updateLocalState((prev) => ({ ...prev, currentUserId: user.id }));
+      updateLocalState((prev) =>
+        runLocalAttendanceLifecycle({ ...prev, currentUserId: user.id }).nextState
+      );
       return { ok: true, data: user };
     },
     [backendMode, loadSupabaseForUser, quickLoginDemo, state.users, updateLocalState]
@@ -596,6 +718,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       participantsCount: number
     ): Promise<ActionResult> => {
       if (!currentUser) return { ok: false, error: 'A foglaláshoz be kell jelentkezned.' };
+      if (currentUser.role !== 'player') {
+        return {
+          ok: false,
+          error:
+            'Pályát csak játékos fiókkal lehet foglalni; recepciós és vezető számára ez a funkció nem elérhető.',
+        };
+      }
 
       if (backendMode === 'supabase' && supabase) {
         const { error } = await supabase.rpc('create_palyapont_booking', {
@@ -615,7 +744,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'A kiválasztott időpont nyitvatartási időn kívül esik.' };
       }
 
-      const limit = checkUserBookingLimit(currentUser, state.bookings);
+      const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
+      const limit = checkUserBookingLimit(
+        currentUser,
+        state.bookings,
+        new Date(),
+        rules.restrictionThreshold
+      );
       if (!limit.allowed) return { ok: false, error: limit.reason };
 
       const slot = getSlotState(
@@ -638,8 +773,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       const safeCount = Math.max(1, Math.min(40, Math.round(participantsCount)));
       const nowIso = new Date().toISOString();
+      const newBookingId = makeId('book');
       const newBooking: Booking = {
-        id: makeId('book'),
+        id: newBookingId,
         courtId: court.id,
         userId: currentUser.id,
         userName: currentUser.name,
@@ -648,7 +784,20 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         participantsCount: safeCount,
         totalPrice: court.hourlyRate,
         status: 'active',
+        inviteToken: generateInviteToken(),
+        checkedInCount: 0,
+        attendanceBonusAwarded: false,
         createdAt: nowIso,
+      };
+
+      const organizerParticipant: BookingParticipant = {
+        id: makeId('part'),
+        bookingId: newBookingId,
+        userId: currentUser.id,
+        displayName: currentUser.name,
+        isOrganizer: true,
+        rsvpStatus: 'going',
+        rsvpAt: nowIso,
       };
 
       const notif: AppNotification = {
@@ -664,6 +813,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       updateLocalState((prev) => ({
         ...prev,
         bookings: [...prev.bookings, newBooking],
+        participants: [...prev.participants, organizerParticipant],
         notifications: [...prev.notifications, notif],
       }));
       return { ok: true };
@@ -675,6 +825,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       state.courts,
       state.bookings,
       state.closures,
+      state.scoringRules,
       updateLocalState,
     ]
   );
@@ -701,9 +852,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Nincs jogosultságod a foglalás lemondásához.' };
       }
 
+      const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
+      const penalty = rules.lateCancelPenalty;
       const freeCancel = isFreeCancellation(booking);
       const shouldPenalize =
-        !freeCancel && booking.userId === currentUser.id && currentUser.role === 'player';
+        !freeCancel &&
+        booking.userId === currentUser.id &&
+        currentUser.role === 'player' &&
+        penalty > 0;
       const nowIso = new Date().toISOString();
       const courtName = state.courts.find((c) => c.id === booking.courtId)?.name ?? 'Pálya';
 
@@ -713,14 +869,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         );
         const nextUsers = prev.users.map((u) => {
           if (u.id !== booking.userId || !shouldPenalize) return u;
-          const nextPoints = Math.max(0, u.reliabilityPoints - 10);
+          const nextPoints = Math.max(0, u.reliabilityPoints - penalty);
           return {
             ...u,
             reliabilityPoints: nextPoints,
             pointHistory: [
               {
                 id: makeId('pt'),
-                delta: -10,
+                delta: -penalty,
                 reason: `Késői lemondás (24 órán belül) – ${courtName} (${booking.date})`,
                 bookingId: booking.id,
                 createdAt: nowIso,
@@ -732,7 +888,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         const notif: AppNotification = {
           id: makeId('notif'),
           userId: booking.userId,
-          title: shouldPenalize ? 'Késői lemondás (−10 pont)' : 'Foglalás lemondva',
+          title: shouldPenalize ? `Késői lemondás (−${penalty} pont)` : 'Foglalás lemondva',
           message: shouldPenalize
             ? `${courtName} (${booking.date} ${formatHourRange(booking.hour)}) lemondva 24 órán belül.`
             : `${courtName} (${booking.date} ${formatHourRange(booking.hour)}) díjmentesen lemondva.`,
@@ -750,7 +906,849 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       return { ok: true, data: { penalized: shouldPenalize } };
     },
-    [backendMode, currentUser, loadSupabaseForUser, state.bookings, state.courts, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      loadSupabaseForUser,
+      state.bookings,
+      state.courts,
+      state.scoringRules,
+      updateLocalState,
+    ]
+  );
+
+  // US-05: GDPR Location Acceptance
+  const acceptGdprLocation = useCallback(async () => {
+    if (!currentUser) return;
+    const nowIso = new Date().toISOString();
+    if (backendMode === 'supabase' && supabase) {
+      await supabase
+        .from('profiles')
+        .update({ gdpr_location_accepted_at: nowIso })
+        .eq('id', currentUser.id);
+      setState((prev) => ({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.id === currentUser.id ? { ...u, gdprLocationAcceptedAt: nowIso } : u
+        ),
+      }));
+      return;
+    }
+    updateLocalState((prev) => ({
+      ...prev,
+      users: prev.users.map((u) =>
+        u.id === currentUser.id ? { ...u, gdprLocationAcceptedAt: nowIso } : u
+      ),
+    }));
+  }, [backendMode, currentUser, updateLocalState]);
+
+  // US-05: GPS Check-in ("Megérkeztem")
+  const checkInWithGps = useCallback(
+    async (
+      bookingId: string,
+      coords: { latitude: number; longitude: number },
+      acceptGdpr: boolean
+    ): Promise<ActionResult<{ distanceMeters: number; bonusAwarded: number }>> => {
+      if (!currentUser) return { ok: false, error: 'Bejelentkezés szükséges.' };
+
+      if (backendMode === 'supabase' && supabase) {
+        try {
+          const res = await checkInWithGpsSupabase({
+            bookingId,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            acceptGdpr,
+          });
+          await loadSupabaseForUser(currentUser.id);
+          return {
+            ok: true,
+            data: { distanceMeters: res.distanceMeters, bonusAwarded: res.bonusAwarded },
+          };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : 'GPS check-in hiba.' };
+        }
+      }
+
+      const booking = state.bookings.find((b) => b.id === bookingId);
+      if (!booking) return { ok: false, error: 'A foglalás nem található.' };
+      if (booking.status !== 'active') {
+        return { ok: false, error: 'Csak aktív foglalásra lehet bejelentkezni.' };
+      }
+
+      const win = getCheckInWindowState(booking);
+      if (win.kind === 'too_early') {
+        return {
+          ok: false,
+          error: `A „Megérkeztem” gomb legkorábban a kezdés előtt 15 perccel aktiválódik (${win.minutesUntilOpen} perc múlva).`,
+        };
+      }
+      if (win.kind === 'expired') {
+        return { ok: false, error: 'A foglalás időtartama már lejárt.' };
+      }
+
+      const dist = Math.round(
+        calculateHaversineDistanceMeters(
+          coords.latitude,
+          coords.longitude,
+          state.center.latitude,
+          state.center.longitude
+        )
+      );
+      if (dist > MAX_CHECKIN_DISTANCE_METERS) {
+        return {
+          ok: false,
+          error: `Túl messze vagy a sportközponttól (${dist} m, limit: ${MAX_CHECKIN_DISTANCE_METERS} m). Lépj közelebb és próbáld újra, vagy kérd a recepciós kézi bejelentkeztetését.`,
+        };
+      }
+
+      const existing = state.participants.find(
+        (p) => p.bookingId === booking.id && p.userId === currentUser.id
+      );
+      if (existing?.checkedInAt) {
+        return { ok: false, error: 'Már sikeresen bejelentkeztél erre a foglalásra.' };
+      }
+
+      const nowIso = new Date().toISOString();
+      const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
+      const shouldAwardBonus = !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
+      const bonusAwarded = shouldAwardBonus ? rules.attendanceBonus : 0;
+
+      updateLocalState((prev) => {
+        const partId = existing?.id ?? makeId('part');
+        const nextParticipants: BookingParticipant[] = existing
+          ? prev.participants.map((p) =>
+              p.id === existing.id
+                ? {
+                    ...p,
+                    rsvpStatus: 'going',
+                    checkedInAt: nowIso,
+                    checkInMethod: 'gps',
+                    checkInDistanceMeters: dist,
+                  }
+                : p
+            )
+          : [
+              ...prev.participants,
+              {
+                id: partId,
+                bookingId: booking.id,
+                userId: currentUser.id,
+                displayName: currentUser.name,
+                isOrganizer: booking.userId === currentUser.id,
+                rsvpStatus: 'going',
+                rsvpAt: nowIso,
+                checkedInAt: nowIso,
+                checkInMethod: 'gps',
+                checkInDistanceMeters: dist,
+              },
+            ];
+
+        const nextCount = nextParticipants.filter(
+          (p) => p.bookingId === booking.id && Boolean(p.checkedInAt)
+        ).length;
+
+        const nextBookings = prev.bookings.map((b) =>
+          b.id === booking.id
+            ? {
+                ...b,
+                checkedInCount: nextCount,
+                attendanceBonusAwarded: b.attendanceBonusAwarded || shouldAwardBonus,
+              }
+            : b
+        );
+
+        const nextUsers = prev.users.map((u) => {
+          let updated = u;
+          if (u.id === currentUser.id && acceptGdpr && !u.gdprLocationAcceptedAt) {
+            updated = { ...updated, gdprLocationAcceptedAt: nowIso };
+          }
+          if (u.id === booking.userId && shouldAwardBonus) {
+            updated = {
+              ...updated,
+              reliabilityPoints: Math.min(rules.maxPoints, updated.reliabilityPoints + bonusAwarded),
+              pointHistory: [
+                {
+                  id: makeId('pt'),
+                  delta: bonusAwarded,
+                  reason: `Megjelenés igazolva (GPS check-in) – ${booking.date}`,
+                  bookingId: booking.id,
+                  createdAt: nowIso,
+                },
+                ...updated.pointHistory,
+              ],
+            };
+          }
+          return updated;
+        });
+
+        const auditEntry: CheckinAuditLog = {
+          id: makeId('audit'),
+          bookingId: booking.id,
+          participantId: partId,
+          actorUserId: currentUser.id,
+          action: 'gps_checkin',
+          details: { distance_meters: dist, guest: false },
+          createdAt: nowIso,
+        };
+
+        return {
+          ...prev,
+          participants: nextParticipants,
+          bookings: nextBookings,
+          users: nextUsers,
+          auditLogs: [auditEntry, ...prev.auditLogs],
+        };
+      });
+
+      return { ok: true, data: { distanceMeters: dist, bonusAwarded } };
+    },
+    [backendMode, currentUser, loadSupabaseForUser, state.bookings, state.center, state.participants, state.scoringRules, updateLocalState]
+  );
+
+  // US-05: Manual trigger for attendance lifecycle jobs (demo/refresh)
+  const runAttendanceJobs = useCallback(async (): Promise<
+    ActionResult<{ noShowCount: number; completedCount: number }>
+  > => {
+    if (backendMode === 'supabase' && supabase) {
+      try {
+        const res = await runAttendanceJobsSupabase();
+        if (currentUser) await loadSupabaseForUser(currentUser.id);
+        return { ok: true, data: res };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Job hiba.' };
+      }
+    }
+
+    let counts = { noShowCount: 0, completedCount: 0 };
+    updateLocalState((prev) => {
+      const res = runLocalAttendanceLifecycle(prev, new Date());
+      counts = { noShowCount: res.noShowCount, completedCount: res.completedCount };
+      return res.nextState;
+    });
+    return { ok: true, data: counts };
+  }, [backendMode, currentUser, loadSupabaseForUser, updateLocalState]);
+
+  // US-03: Build local invite view from state
+  const buildLocalInviteDetails = useCallback(
+    (token: string, sourceState: PalyapontPersistedState): BookingInviteDetails | null => {
+      const booking = sourceState.bookings.find((b) => b.inviteToken === token.trim());
+      if (!booking) return null;
+      const court = sourceState.courts.find((c) => c.id === booking.courtId);
+      const summary = summarizeBookingParticipants(
+        booking.id,
+        sourceState.participants,
+        booking.participantsCount
+      );
+      const win = getCheckInWindowState(booking);
+      const isExpired =
+        win.kind === 'expired' ||
+        booking.status === 'cancelled' ||
+        booking.status === 'cancelled_by_closure' ||
+        booking.status === 'completed' ||
+        booking.status === 'no_show';
+
+      return {
+        bookingId: booking.id,
+        inviteToken: booking.inviteToken ?? token,
+        courtId: booking.courtId,
+        courtName: court?.name ?? 'Pálya',
+        sport: court?.sport ?? 'egyeb',
+        centerName: sourceState.center.name,
+        centerAddress: sourceState.center.address,
+        centerLatitude: sourceState.center.latitude,
+        centerLongitude: sourceState.center.longitude,
+        date: booking.date,
+        hour: booking.hour,
+        organizerName: booking.userName,
+        participantsCount: booking.participantsCount,
+        totalPrice: booking.totalPrice,
+        status: booking.status,
+        isExpired,
+        canCheckInWindow: win.kind === 'open' && booking.status === 'active',
+        goingCount: summary.goingCount,
+        notGoingCount: summary.notGoingCount,
+        checkedInCount: summary.checkedInCount,
+        participants: sourceState.participants
+          .filter((p) => p.bookingId === booking.id)
+          .map((p) => ({
+            id: p.id,
+            displayName: p.displayName,
+            isOrganizer: p.isOrganizer,
+            isRegisteredUser: Boolean(p.userId),
+            rsvpStatus: p.rsvpStatus,
+            rsvpAt: p.rsvpAt,
+            checkedInAt: p.checkedInAt,
+            checkedOutAt: p.checkedOutAt,
+            checkInMethod: p.checkInMethod,
+            checkInDistanceMeters: p.checkInDistanceMeters,
+          })),
+      };
+    },
+    []
+  );
+
+  const getBookingInviteDetails = useCallback(
+    async (token: string): Promise<ActionResult<BookingInviteDetails>> => {
+      const cleanToken = token.trim();
+      const isLocalDemoToken =
+        cleanToken.startsWith('demo-') || cleanToken.startsWith('local-');
+
+      if (backendMode === 'supabase' && supabase && !isLocalDemoToken) {
+        try {
+          const data = await fetchBookingInviteDetailsSupabase(cleanToken);
+          return { ok: true, data };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : 'Érvénytelen meghívó.' };
+        }
+      }
+
+      const localSource = state.bookings.length > 0 ? state : await loadPersistedLocalState();
+      const details = buildLocalInviteDetails(cleanToken, localSource);
+      if (!details) {
+        return { ok: false, error: 'Érvénytelen vagy nem létező meghívó link.' };
+      }
+      return { ok: true, data: details };
+    },
+    [backendMode, buildLocalInviteDetails, state]
+  );
+
+  const respondToInvite = useCallback(
+    async (
+      token: string,
+      rsvpStatus: 'going' | 'not_going',
+      guestName?: string
+    ): Promise<ActionResult<BookingInviteDetails>> => {
+      const cleanToken = token.trim();
+      const isLocalDemoToken =
+        cleanToken.startsWith('demo-') || cleanToken.startsWith('local-');
+      const guestKey = currentUser ? undefined : await getOrCreateGuestKey();
+
+      if (backendMode === 'supabase' && supabase && !isLocalDemoToken) {
+        try {
+          const data = await respondToBookingInviteSupabase({
+            token: cleanToken,
+            rsvpStatus,
+            displayName: guestName,
+            guestKey,
+          });
+          if (currentUser) await loadSupabaseForUser(currentUser.id);
+          return { ok: true, data };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : 'Hiba a válasz mentésekor.' };
+        }
+      }
+
+      const baseState = state.bookings.length > 0 ? state : await loadPersistedLocalState();
+      const booking = baseState.bookings.find((b) => b.inviteToken === cleanToken);
+      if (!booking) return { ok: false, error: 'Érvénytelen vagy nem létező meghívó link.' };
+      if (booking.status !== 'active' || getCheckInWindowState(booking).kind === 'expired') {
+        return { ok: false, error: 'Ez a meghívó már lejárt vagy a foglalás nem aktív.' };
+      }
+
+      const displayName = currentUser ? currentUser.name : (guestName ?? '').trim();
+      if (!currentUser && displayName.length < 2) {
+        return { ok: false, error: 'Add meg a neved (legalább 2 karakter) a visszajelzéshez.' };
+      }
+
+      const nowIso = new Date().toISOString();
+      const existingIdx = baseState.participants.findIndex((p) =>
+        currentUser
+          ? p.bookingId === booking.id && p.userId === currentUser.id
+          : p.bookingId === booking.id && p.guestKey === guestKey
+      );
+
+      const nextParticipants: BookingParticipant[] =
+        existingIdx >= 0
+          ? baseState.participants.map((p, idx) =>
+              idx === existingIdx ? { ...p, displayName, rsvpStatus, rsvpAt: nowIso } : p
+            )
+          : [
+              ...baseState.participants,
+              {
+                id: makeId('part'),
+                bookingId: booking.id,
+                userId: currentUser?.id ?? null,
+                guestKey: currentUser ? null : guestKey,
+                displayName,
+                isOrganizer: currentUser ? booking.userId === currentUser.id : false,
+                rsvpStatus,
+                rsvpAt: nowIso,
+              },
+            ];
+
+      const nextState: PalyapontPersistedState = {
+        ...baseState,
+        participants: nextParticipants,
+      };
+
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)).catch(() => {});
+      if (state.bookings.length > 0) {
+        setState(nextState);
+      }
+
+      const details = buildLocalInviteDetails(cleanToken, nextState);
+      if (!details) return { ok: false, error: 'Hiba a meghívó frissítésekor.' };
+      return { ok: true, data: details };
+    },
+    [backendMode, buildLocalInviteDetails, currentUser, loadSupabaseForUser, state, setState]
+  );
+
+  const checkInInviteGuestWithGps = useCallback(
+    async (
+      token: string,
+      coords: { latitude: number; longitude: number },
+      guestName?: string,
+      acceptGdpr = true
+    ): Promise<ActionResult<{ distanceMeters: number; bonusAwarded: number }>> => {
+      const cleanToken = token.trim();
+      const isLocalDemoToken =
+        cleanToken.startsWith('demo-') || cleanToken.startsWith('local-');
+      const guestKey = currentUser ? undefined : await getOrCreateGuestKey();
+
+      if (backendMode === 'supabase' && supabase && !isLocalDemoToken) {
+        try {
+          const res = await checkInWithGpsSupabase({
+            inviteToken: cleanToken,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            guestKey,
+            guestName,
+            acceptGdpr,
+          });
+          if (currentUser) await loadSupabaseForUser(currentUser.id);
+          return {
+            ok: true,
+            data: { distanceMeters: res.distanceMeters, bonusAwarded: res.bonusAwarded },
+          };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : 'Vendég GPS check-in hiba.' };
+        }
+      }
+
+      const baseState = state.bookings.length > 0 ? state : await loadPersistedLocalState();
+      const booking = baseState.bookings.find((b) => b.inviteToken === cleanToken);
+      if (!booking) return { ok: false, error: 'Érvénytelen meghívó link.' };
+      if (currentUser) {
+        return checkInWithGps(booking.id, coords, acceptGdpr);
+      }
+
+      if (booking.status !== 'active') {
+        return { ok: false, error: 'Csak aktív foglalásra lehet bejelentkezni.' };
+      }
+
+      const win = getCheckInWindowState(booking);
+      if (win.kind !== 'open') {
+        return {
+          ok: false,
+          error:
+            win.kind === 'too_early'
+              ? `A check-in kezdés előtt 15 perccel nyílik meg (${win.minutesUntilOpen} perc múlva).`
+              : 'A foglalás időtartama már lejárt.',
+        };
+      }
+
+      const dist = Math.round(
+        calculateHaversineDistanceMeters(
+          coords.latitude,
+          coords.longitude,
+          baseState.center.latitude,
+          baseState.center.longitude
+        )
+      );
+      if (dist > MAX_CHECKIN_DISTANCE_METERS) {
+        return {
+          ok: false,
+          error: `Túl messze vagy a sportközponttól (${dist} m, limit: ${MAX_CHECKIN_DISTANCE_METERS} m). Kérd a recepciós kézi bejelentkeztetését.`,
+        };
+      }
+
+      const existing = baseState.participants.find(
+        (p) => p.bookingId === booking.id && p.guestKey === guestKey
+      );
+      if (existing?.checkedInAt) {
+        return { ok: false, error: 'Már sikeresen bejelentkeztél erre a foglalásra.' };
+      }
+
+      const cleanName = (guestName ?? existing?.displayName ?? '').trim();
+      if (cleanName.length < 2) {
+        return { ok: false, error: 'Add meg a neved a vendég check-in előtt.' };
+      }
+
+      const nowIso = new Date().toISOString();
+      const rules = baseState.scoringRules ?? DEFAULT_SCORING_RULES;
+      const shouldAwardBonus = !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
+      const bonusAwarded = shouldAwardBonus ? rules.attendanceBonus : 0;
+
+      const partId = existing?.id ?? makeId('part');
+      const nextParticipants: BookingParticipant[] = existing
+        ? baseState.participants.map((p) =>
+            p.id === existing.id
+              ? {
+                  ...p,
+                  displayName: cleanName,
+                  rsvpStatus: 'going',
+                  checkedInAt: nowIso,
+                  checkInMethod: 'gps',
+                  checkInDistanceMeters: dist,
+                }
+              : p
+          )
+        : [
+            ...baseState.participants,
+            {
+              id: partId,
+              bookingId: booking.id,
+              guestKey,
+              displayName: cleanName,
+              isOrganizer: false,
+              rsvpStatus: 'going',
+              rsvpAt: nowIso,
+              checkedInAt: nowIso,
+              checkInMethod: 'gps',
+              checkInDistanceMeters: dist,
+            },
+          ];
+
+      const nextCount = nextParticipants.filter(
+        (p) => p.bookingId === booking.id && Boolean(p.checkedInAt)
+      ).length;
+
+      const nextState: PalyapontPersistedState = {
+        ...baseState,
+        participants: nextParticipants,
+        bookings: baseState.bookings.map((b) =>
+          b.id === booking.id
+            ? {
+                ...b,
+                checkedInCount: nextCount,
+                attendanceBonusAwarded: b.attendanceBonusAwarded || shouldAwardBonus,
+              }
+            : b
+        ),
+        users: baseState.users.map((u) => {
+          if (u.id !== booking.userId || !shouldAwardBonus) return u;
+          return {
+            ...u,
+            reliabilityPoints: Math.min(rules.maxPoints, u.reliabilityPoints + bonusAwarded),
+            pointHistory: [
+              {
+                id: makeId('pt'),
+                delta: bonusAwarded,
+                reason: `Megjelenés igazolva (vendég GPS check-in) – ${booking.date}`,
+                bookingId: booking.id,
+                createdAt: nowIso,
+              },
+              ...u.pointHistory,
+            ],
+          };
+        }),
+        auditLogs: [
+          {
+            id: makeId('audit'),
+            bookingId: booking.id,
+            participantId: partId,
+            action: 'gps_checkin',
+            details: { distance_meters: dist, guest: true },
+            createdAt: nowIso,
+          },
+          ...baseState.auditLogs,
+        ],
+      };
+
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)).catch(() => {});
+      if (state.bookings.length > 0) {
+        setState(nextState);
+      }
+
+      return { ok: true, data: { distanceMeters: dist, bonusAwarded } };
+    },
+    [backendMode, checkInWithGps, currentUser, loadSupabaseForUser, state]
+  );
+
+  // US-09: Receptionist manual check-in without GPS
+  const receptionistManualCheckIn = useCallback(
+    async (
+      bookingId: string,
+      participantId?: string | null,
+      guestName?: string
+    ): Promise<ActionResult<{ checkedInCount: number; bonusAwarded: number }>> => {
+      if (!currentUser || !['receptionist', 'manager'].includes(currentUser.role)) {
+        return { ok: false, error: 'Csak recepciós vagy vezető végezhet kézi bejelentkeztetést.' };
+      }
+
+      if (backendMode === 'supabase' && supabase) {
+        try {
+          const res = await receptionistManualCheckInSupabase({
+            bookingId,
+            participantId,
+            guestName,
+          });
+          await loadSupabaseForUser(currentUser.id);
+          return { ok: true, data: res };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : 'Kézi check-in hiba.' };
+        }
+      }
+
+      const booking = state.bookings.find((b) => b.id === bookingId);
+      if (!booking || booking.status !== 'active') {
+        return { ok: false, error: 'Csak aktív foglalásnál használható a kézi bejelentkeztetés.' };
+      }
+
+      const nowIso = new Date().toISOString();
+      const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
+      const shouldAwardBonus = !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
+      const bonusAwarded = shouldAwardBonus ? rules.attendanceBonus : 0;
+
+      let targetId = participantId ?? null;
+      let targetName = (guestName ?? '').trim();
+
+      if (targetId) {
+        const existing = state.participants.find(
+          (p) => p.id === targetId && p.bookingId === booking.id
+        );
+        if (!existing) return { ok: false, error: 'A kiválasztott résztvevő nem található.' };
+        if (existing.checkedInAt) return { ok: false, error: 'Ez a résztvevő már be van jelentkezve.' };
+        targetName = existing.displayName;
+      } else if (!targetName) {
+        const org = state.participants.find(
+          (p) => p.bookingId === booking.id && p.userId === booking.userId
+        );
+        if (org?.checkedInAt) {
+          return { ok: false, error: 'A foglaló már be van jelentkezve.' };
+        }
+        targetId = org?.id ?? null;
+        targetName = org?.displayName ?? booking.userName;
+      }
+
+      let finalCount = 1;
+      updateLocalState((prev) => {
+        const newPartId = targetId ?? makeId('part');
+        const exists = prev.participants.some((p) => p.id === newPartId);
+
+        const nextParticipants: BookingParticipant[] = exists
+          ? prev.participants.map((p) =>
+              p.id === newPartId
+                ? {
+                    ...p,
+                    rsvpStatus: 'going',
+                    checkedInAt: nowIso,
+                    checkInMethod: 'manual',
+                    checkedInBy: currentUser.id,
+                  }
+                : p
+            )
+          : [
+              ...prev.participants,
+              {
+                id: newPartId,
+                bookingId: booking.id,
+                userId: targetName === booking.userName && !guestName ? booking.userId : null,
+                guestKey: guestName ? `manual-${Date.now()}` : null,
+                displayName: targetName,
+                isOrganizer: !guestName,
+                rsvpStatus: 'going',
+                rsvpAt: nowIso,
+                checkedInAt: nowIso,
+                checkInMethod: 'manual',
+                checkedInBy: currentUser.id,
+              },
+            ];
+
+        finalCount = nextParticipants.filter(
+          (p) => p.bookingId === booking.id && Boolean(p.checkedInAt)
+        ).length;
+
+        const nextBookings = prev.bookings.map((b) =>
+          b.id === booking.id
+            ? {
+                ...b,
+                checkedInCount: finalCount,
+                attendanceBonusAwarded: b.attendanceBonusAwarded || shouldAwardBonus,
+              }
+            : b
+        );
+
+        const nextUsers = prev.users.map((u) => {
+          if (u.id !== booking.userId || !shouldAwardBonus) return u;
+          return {
+            ...u,
+            reliabilityPoints: Math.min(rules.maxPoints, u.reliabilityPoints + bonusAwarded),
+            pointHistory: [
+              {
+                id: makeId('pt'),
+                delta: bonusAwarded,
+                reason: `Megjelenés igazolva (recepciós kézi check-in) – ${booking.date}`,
+                bookingId: booking.id,
+                createdAt: nowIso,
+              },
+              ...u.pointHistory,
+            ],
+          };
+        });
+
+        return {
+          ...prev,
+          participants: nextParticipants,
+          bookings: nextBookings,
+          users: nextUsers,
+          auditLogs: [
+            {
+              id: makeId('audit'),
+              bookingId: booking.id,
+              participantId: newPartId,
+              actorUserId: currentUser.id,
+              action: 'manual_checkin',
+              details: { participant_name: targetName },
+              createdAt: nowIso,
+            },
+            ...prev.auditLogs,
+          ],
+        };
+      });
+
+      return { ok: true, data: { checkedInCount: finalCount, bonusAwarded } };
+    },
+    [backendMode, currentUser, loadSupabaseForUser, state.bookings, state.participants, state.scoringRules, updateLocalState]
+  );
+
+  // US-10: Receptionist same-day no-show revert with mandatory reason
+  const revertNoShow = useCallback(
+    async (
+      bookingId: string,
+      reason: string
+    ): Promise<ActionResult<{ restoredPoints: number; newStatus: BookingStatus }>> => {
+      if (!currentUser || !['receptionist', 'manager'].includes(currentUser.role)) {
+        return { ok: false, error: 'Csak recepciós vagy vezető vonhatja vissza a no-show státuszt.' };
+      }
+      const cleanReason = reason.trim();
+      if (cleanReason.length < 5) {
+        return { ok: false, error: 'Kötelező legalább 5 karakteres indoklást megadni.' };
+      }
+
+      if (backendMode === 'supabase' && supabase) {
+        try {
+          const res = await revertNoShowSupabase(bookingId, cleanReason);
+          await loadSupabaseForUser(currentUser.id);
+          return { ok: true, data: res };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : 'Visszavonási hiba.' };
+        }
+      }
+
+      const booking = state.bookings.find((b) => b.id === bookingId);
+      if (!booking) return { ok: false, error: 'A foglalás nem található.' };
+      if (!canRevertNoShow(booking)) {
+        return { ok: false, error: 'Csak az aznapi no-show foglalások vonhatók vissza.' };
+      }
+
+      const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
+      const restorePoints =
+        booking.noShowPenaltyApplied && booking.noShowPenaltyApplied > 0
+          ? booking.noShowPenaltyApplied
+          : rules.noShowPenalty;
+
+      const win = getCheckInWindowState(booking);
+      const newStatus: BookingStatus = win.kind === 'expired' ? 'completed' : 'active';
+      const nowIso = new Date().toISOString();
+      const courtName = state.courts.find((c) => c.id === booking.courtId)?.name ?? 'Pálya';
+
+      updateLocalState((prev) => ({
+        ...prev,
+        bookings: prev.bookings.map((b) =>
+          b.id === booking.id
+            ? {
+                ...b,
+                status: newStatus,
+                noShowRevertedAt: nowIso,
+                noShowRevertReason: cleanReason,
+                noShowRevertedBy: currentUser.id,
+                completedAt: newStatus === 'completed' ? nowIso : b.completedAt,
+              }
+            : b
+        ),
+        users: prev.users.map((u) => {
+          if (u.id !== booking.userId || restorePoints <= 0) return u;
+          return {
+            ...u,
+            reliabilityPoints: Math.min(rules.maxPoints, u.reliabilityPoints + restorePoints),
+            pointHistory: [
+              {
+                id: makeId('pt'),
+                delta: restorePoints,
+                reason: `No-show visszavonva (recepció): ${cleanReason}`,
+                bookingId: booking.id,
+                createdAt: nowIso,
+              },
+              ...u.pointHistory,
+            ],
+          };
+        }),
+        notifications: [
+          ...prev.notifications,
+          {
+            id: makeId('notif'),
+            userId: booking.userId,
+            title: `No-show visszavonva (+${restorePoints} pont)`,
+            message: `${courtName} (${booking.date} ${formatHourRange(booking.hour)}) no-show státuszát a recepció visszavonta. Indoklás: ${cleanReason}`,
+            type: 'success',
+            read: false,
+            createdAt: nowIso,
+          },
+        ],
+        auditLogs: [
+          {
+            id: makeId('audit'),
+            bookingId: booking.id,
+            actorUserId: currentUser.id,
+            action: 'no_show_reverted',
+            details: { reason: cleanReason, restored_points: restorePoints, new_status: newStatus },
+            createdAt: nowIso,
+          },
+          ...prev.auditLogs,
+        ],
+      }));
+
+      return { ok: true, data: { restoredPoints: restorePoints, newStatus } };
+    },
+    [backendMode, currentUser, loadSupabaseForUser, state.bookings, state.courts, state.scoringRules, updateLocalState]
+  );
+
+  // US-14: Manager Scoring Rules configuration
+  const updateScoringRules = useCallback(
+    async (rules: ScoringRules): Promise<ActionResult> => {
+      if (currentUser?.role !== 'manager') {
+        return { ok: false, error: 'Csak sportközpont vezető módosíthatja a pontrendszer szabályait.' };
+      }
+      const err = validateScoringRules(rules);
+      if (err) return { ok: false, error: err };
+
+      const normalized: ScoringRules = {
+        noShowPenalty: Math.round(rules.noShowPenalty),
+        lateCancelPenalty: Math.round(rules.lateCancelPenalty),
+        attendanceBonus: Math.round(rules.attendanceBonus),
+        restrictionThreshold: Math.round(rules.restrictionThreshold),
+        maxPoints: Math.round(rules.maxPoints),
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (backendMode === 'supabase' && supabase) {
+        try {
+          await updateScoringRulesWithSupabase(normalized);
+          await loadSupabaseForUser(currentUser.id);
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : 'Mentési hiba.' };
+        }
+      }
+
+      updateLocalState((prev) => ({
+        ...prev,
+        scoringRules: normalized,
+      }));
+      return { ok: true };
+    },
+    [backendMode, currentUser, loadSupabaseForUser, updateLocalState]
   );
 
   const updateCenterSettings = useCallback(
@@ -1129,7 +2127,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemoData = useCallback(async () => {
     if (backendMode === 'supabase') return;
-    const fresh = createInitialSeedState();
+    const fresh = runLocalAttendanceLifecycle(createInitialSeedState()).nextState;
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
     setState(fresh);
   }, [backendMode]);
@@ -1152,7 +2150,16 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         logout,
         createBooking,
         cancelBooking,
+        acceptGdprLocation,
+        checkInWithGps,
+        runAttendanceJobs,
+        getBookingInviteDetails,
+        respondToInvite,
+        checkInInviteGuestWithGps,
+        receptionistManualCheckIn,
+        revertNoShow,
         updateCenterSettings,
+        updateScoringRules,
         createCourt,
         updateCourt,
         getAffectedBookingsForCourtDeletion,

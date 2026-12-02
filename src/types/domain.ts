@@ -19,6 +19,7 @@ export interface User {
   verificationCode?: string;
   reliabilityPoints: number;
   pointHistory: PointEvent[];
+  gdprLocationAcceptedAt?: string | null;
   createdAt: string;
 }
 
@@ -29,6 +30,15 @@ export interface SportCenterSettings {
   address: string;
   latitude: number;
   longitude: number;
+}
+
+export interface ScoringRules {
+  noShowPenalty: number;
+  lateCancelPenalty: number;
+  attendanceBonus: number;
+  restrictionThreshold: number;
+  maxPoints: number;
+  updatedAt?: string;
 }
 
 export interface Court {
@@ -47,12 +57,20 @@ export interface CourtClosure {
   id: string;
   courtId: string;
   startDate: string; // YYYY-MM-DD
-  endDate: string;   // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
   reason: string;
   createdAt: string;
 }
 
-export type BookingStatus = 'active' | 'cancelled' | 'cancelled_by_closure';
+export type BookingStatus =
+  | 'active'
+  | 'cancelled'
+  | 'cancelled_by_closure'
+  | 'completed'
+  | 'no_show';
+
+export type RsvpStatus = 'going' | 'not_going' | 'pending';
+export type CheckInMethod = 'gps' | 'manual';
 
 export interface Booking {
   id: string;
@@ -64,8 +82,84 @@ export interface Booking {
   participantsCount: number;
   totalPrice: number;
   status: BookingStatus;
+  inviteToken?: string;
+  checkedInCount?: number;
+  attendanceBonusAwarded?: boolean;
+  noShowPenaltyApplied?: number;
+  noShowRevertedAt?: string | null;
+  noShowRevertReason?: string | null;
+  noShowRevertedBy?: string | null;
+  completedAt?: string | null;
   createdAt: string;
   cancelledAt?: string;
+}
+
+export interface BookingParticipant {
+  id: string;
+  bookingId: string;
+  userId?: string | null;
+  guestKey?: string | null;
+  displayName: string;
+  isOrganizer: boolean;
+  rsvpStatus: RsvpStatus;
+  rsvpAt: string;
+  checkedInAt?: string | null;
+  checkedOutAt?: string | null;
+  checkInMethod?: CheckInMethod | null;
+  checkedInBy?: string | null;
+  checkInDistanceMeters?: number | null;
+}
+
+export interface CheckinAuditLog {
+  id: string;
+  bookingId: string;
+  participantId?: string | null;
+  actorUserId?: string | null;
+  action:
+    | 'gps_checkin'
+    | 'manual_checkin'
+    | 'auto_checkout'
+    | 'no_show_marked'
+    | 'no_show_reverted';
+  details?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface BookingInviteParticipantView {
+  id: string;
+  displayName: string;
+  isOrganizer: boolean;
+  isRegisteredUser: boolean;
+  rsvpStatus: RsvpStatus;
+  rsvpAt: string;
+  checkedInAt?: string | null;
+  checkedOutAt?: string | null;
+  checkInMethod?: CheckInMethod | null;
+  checkInDistanceMeters?: number | null;
+}
+
+export interface BookingInviteDetails {
+  bookingId: string;
+  inviteToken: string;
+  courtId: string;
+  courtName: string;
+  sport: SportType;
+  centerName: string;
+  centerAddress: string;
+  centerLatitude: number;
+  centerLongitude: number;
+  date: string;
+  hour: number;
+  organizerName: string;
+  participantsCount: number;
+  totalPrice: number;
+  status: BookingStatus;
+  isExpired: boolean;
+  canCheckInWindow: boolean;
+  goingCount: number;
+  notGoingCount: number;
+  checkedInCount: number;
+  participants: BookingInviteParticipantView[];
 }
 
 export interface AppNotification {
@@ -97,10 +191,13 @@ export interface SlotState {
 
 export interface PalyapontPersistedState {
   center: SportCenterSettings;
+  scoringRules: ScoringRules;
   users: User[];
   courts: Court[];
   closures: CourtClosure[];
   bookings: Booking[];
+  participants: BookingParticipant[];
+  auditLogs: CheckinAuditLog[];
   notifications: AppNotification[];
   currentUserId: string | null;
 }

@@ -7,6 +7,16 @@ import {
   useRouter,
   useSegments,
 } from 'expo-router';
+import {
+  AlbertSans_300Light,
+  AlbertSans_400Regular,
+  AlbertSans_500Medium,
+  AlbertSans_600SemiBold,
+  AlbertSans_700Bold,
+} from '@expo-google-fonts/albert-sans';
+import { InstrumentSerif_400Regular } from '@expo-google-fonts/instrument-serif';
+import { Urbanist_700Bold } from '@expo-google-fonts/urbanist';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo } from 'react';
@@ -23,6 +33,16 @@ function RootNavigator() {
   const segments = useSegments();
   const rootNavState = useRootNavigationState();
   const router = useRouter();
+  const [fontsLoaded, fontError] = useFonts({
+    AlbertSans_300Light,
+    AlbertSans_400Regular,
+    AlbertSans_500Medium,
+    AlbertSans_600SemiBold,
+    AlbertSans_700Bold,
+    InstrumentSerif_400Regular,
+    Urbanist_700Bold,
+  });
+  const fontsReady = fontsLoaded || !!fontError;
 
   const navTheme = useMemo(() => {
     const base = isDark ? DarkTheme : DefaultTheme;
@@ -40,23 +60,30 @@ function RootNavigator() {
   }, [isDark, palette]);
 
   useEffect(() => {
-    if (isHydrated) {
+    if (isHydrated && fontsReady) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [isHydrated]);
+  }, [isHydrated, fontsReady]);
 
   const inAuthGroup = segments[0] === '(auth)';
+  const inInviteRoute = segments[0] === 'invite';
 
   useEffect(() => {
     if (!isHydrated || !rootNavState?.key) return;
-    if (!currentUser && !inAuthGroup) {
+    if (!currentUser && !inAuthGroup && !inInviteRoute) {
       router.replace('/(auth)/login');
     } else if (currentUser && inAuthGroup) {
-      router.replace('/(tabs)');
+      if (currentUser.role === 'manager') {
+        router.replace('/(tabs)/admin');
+      } else if (currentUser.role === 'receptionist') {
+        router.replace('/(tabs)/bookings');
+      } else {
+        router.replace('/(tabs)');
+      }
     }
-  }, [isHydrated, rootNavState?.key, currentUser, inAuthGroup, router]);
+  }, [isHydrated, rootNavState?.key, currentUser, inAuthGroup, inInviteRoute, router]);
 
-  if (!isHydrated) {
+  if (!isHydrated || !fontsReady) {
     return (
       <View style={[styles.loader, { backgroundColor: palette.canvas }]}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
@@ -67,11 +94,18 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={navTheme}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(tabs)" />
-      </Stack>
+      <View style={[styles.root, { backgroundColor: palette.canvas }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: palette.canvas },
+          }}>
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="invite/[token]" />
+        </Stack>
+      </View>
     </ThemeProvider>
   );
 }
@@ -87,6 +121,9 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   loader: {
     flex: 1,
     alignItems: 'center',

@@ -16,7 +16,6 @@ import {
 import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
 import {
   IOSBanner,
-  IOSButton,
   IOSGroupedCard,
   IOSSeparator,
 } from '@/components/ios/IOSPrimitives';
@@ -32,6 +31,7 @@ import {
   SPORT_META,
 } from '@/constants/designSystem';
 import { SPORT_IMAGES } from '@/constants/sportMedia';
+import { SwipeToConfirm } from '@/components/night/SwipeToConfirm';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Court } from '@/types/domain';
 import {
@@ -117,8 +117,10 @@ export function BookingModal({
   if (!court || hour === null) return null;
 
   const sportAccent = getSportAccent(court.sport, isDark);
+  const threshold = state.scoringRules?.restrictionThreshold ?? 50;
+  const lateCancelPenalty = state.scoringRules?.lateCancelPenalty ?? 10;
   const limitCheck = currentUser
-    ? checkUserBookingLimit(currentUser, state.bookings)
+    ? checkUserBookingLimit(currentUser, state.bookings, new Date(), threshold)
     : { allowed: false, reason: 'Jelentkezz be a foglaláshoz.', activeCount: 0 };
 
   const perPerson = Math.round(court.hourlyRate / Math.max(1, participants));
@@ -400,7 +402,7 @@ export function BookingModal({
               />
 
               <Text style={[styles.cancelRule, { color: palette.textMuted }]}>
-                24 órán kívül díjmentes • belül −10 pt
+                24 órán kívül díjmentes • belül −{lateCancelPenalty} pt
               </Text>
 
               {!limitCheck.allowed && limitCheck.reason ? (
@@ -409,13 +411,12 @@ export function BookingModal({
 
               {error ? <IOSBanner tone="danger" text={error} /> : null}
 
-              <IOSButton
-                label={submitting ? 'Mentés...' : 'Foglalás véglegesítése'}
-                icon="checkmark-circle-outline"
-                loading={submitting}
-                disabled={!limitCheck.allowed || submitting}
-                fullWidth
-                onPress={handleConfirm}
+              <SwipeToConfirm
+                key={error ?? 'swipe'}
+                label="Húzd a foglaláshoz"
+                doneLabel={submitting ? 'Mentés...' : 'Lefoglalva'}
+                disabled={!limitCheck.allowed}
+                onConfirm={handleConfirm}
               />
             </ScrollView>
           )}

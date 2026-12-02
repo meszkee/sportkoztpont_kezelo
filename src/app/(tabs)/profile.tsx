@@ -1,9 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  Animated,
-  Easing,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +11,8 @@ import {
 } from 'react-native';
 
 import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
+import { NightBackground } from '@/components/night/NightBackground';
+import { PointsMatrix } from '@/components/night/PointsMatrix';
 import {
   IOSBanner,
   IOSButton,
@@ -22,6 +22,7 @@ import {
   IOSSeparator,
 } from '@/components/ios/IOSPrimitives';
 import {
+  Fonts,
   getHeroScrimStyle,
   getWebBlurStyle,
   IOSType,
@@ -35,7 +36,7 @@ import { DEMO_ACCOUNTS } from '@/data/seedData';
 import { checkUserBookingLimit } from '@/utils/bookingRules';
 
 export default function ProfileScreen() {
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
   const { width } = useWindowDimensions();
   const isCompact = width < 440;
   const {
@@ -51,23 +52,13 @@ export default function ProfileScreen() {
   } = useAppStore();
   const [switchError, setSwitchError] = useState<string | null>(null);
 
-  const barAnim = useRef(new Animated.Value(0)).current;
-  const scorePct = currentUser ? Math.max(0, Math.min(100, currentUser.reliabilityPoints)) : 0;
-
-  useEffect(() => {
-    barAnim.setValue(0);
-    Animated.timing(barAnim, {
-      toValue: scorePct,
-      duration: 650,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [scorePct, barAnim]);
+  const maxPoints = state.scoringRules?.maxPoints ?? 100;
+  const threshold = state.scoringRules?.restrictionThreshold ?? 50;
 
   if (!currentUser) return null;
 
-  const limitCheck = checkUserBookingLimit(currentUser, state.bookings);
-  const isRestricted = currentUser.role === 'player' && currentUser.reliabilityPoints < 50;
+  const limitCheck = checkUserBookingLimit(currentUser, state.bookings, new Date(), threshold);
+  const isRestricted = currentUser.role === 'player' && currentUser.reliabilityPoints < threshold;
 
   const initials = currentUser.name
     .split(' ')
@@ -76,13 +67,9 @@ export default function ProfileScreen() {
     .slice(0, 2)
     .toUpperCase();
 
-  const barWidth = barAnim.interpolate({
-    inputRange: [0, 100],
-    outputRange: ['0%', '100%'],
-  });
-
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
+      {isDark ? <NightBackground /> : null}
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -155,25 +142,22 @@ export default function ProfileScreen() {
                     style={[
                       styles.scoreBig,
                       IOSType.tabular,
+                      { fontFamily: Fonts.serif, fontWeight: '400' },
                       { color: isRestricted ? palette.warning : palette.accent },
                     ]}>
                     {currentUser.reliabilityPoints}
-                    <Text style={styles.scoreMax}> / 100</Text>
+                    <Text style={styles.scoreMax}> / {maxPoints}</Text>
                   </Text>
                 </View>
 
-                <View style={styles.progressTrack}>
-                  <Animated.View
-                    style={[
-                      styles.progressFill,
-                      {
-                        width: barWidth,
-                        backgroundColor: isRestricted ? palette.warning : palette.accent,
-                      },
-                    ]}
-                  />
-                  <View style={styles.thresholdMark} />
-                </View>
+                <PointsMatrix
+                  points={currentUser.reliabilityPoints}
+                  threshold={threshold}
+                  maxPoints={maxPoints}
+                />
+                <Text style={styles.matrixNote}>
+                  Minden pötty egy pont. {threshold} pont alatt egyszerre csak 1 aktív foglalásod lehet.
+                </Text>
               </View>
             </View>
           </FadeSlideIn>
@@ -182,7 +166,7 @@ export default function ProfileScreen() {
             <IOSBanner
               tone="warning"
               icon="alert-circle-outline"
-              text={`50 pont alatt vagy: max. 1 aktív foglalás (${limitCheck.activeCount}/1).`}
+              text={`${threshold} pont alatt vagy: max. 1 aktív foglalás (${limitCheck.activeCount}/1).`}
             />
           ) : null}
 
@@ -394,6 +378,13 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  matrixNote: {
+    marginTop: 10,
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#A9B3CF',
+  },
   screen: {
     flex: 1,
   },
