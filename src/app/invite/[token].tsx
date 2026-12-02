@@ -21,6 +21,8 @@ import {
   IOSGroupedCard,
   IOSSectionHeader,
 } from '@/components/ios/IOSPrimitives';
+import { NightBackground } from '@/components/night/NightBackground';
+import { PalyaLogo } from '@/components/night/PalyaLogo';
 import { SportIcon } from '@/components/SportIcon';
 import {
   getHeroScrimStyle,
@@ -40,7 +42,7 @@ export default function InviteDetailScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
   const topPad = Platform.OS === 'web' ? 14 : Math.max(insets.top, 14);
   const bottomPad = Platform.OS === 'web' ? 32 : Math.max(insets.bottom, 24);
   const {
@@ -151,6 +153,7 @@ export default function InviteDetailScreen() {
   if (loading) {
     return (
       <View style={[styles.centerWrap, { backgroundColor: palette.canvas }]}>
+        {isDark ? <NightBackground /> : null}
         <ActivityIndicator size="large" color={palette.primary} />
         <Text style={[IOSType.subhead, { color: palette.textMuted, marginTop: 10 }]}>
           Meghívó betöltése...
@@ -162,6 +165,7 @@ export default function InviteDetailScreen() {
   if (error || !details) {
     return (
       <View style={[styles.centerWrap, { backgroundColor: palette.canvas, padding: Space.lg }]}>
+        {isDark ? <NightBackground /> : null}
         <IOSGroupedCard style={styles.errorCard}>
           <Ionicons name="link-outline" size={34} color={palette.dangerText} />
           <Text style={[IOSType.headline, { color: palette.text }]}>
@@ -183,6 +187,7 @@ export default function InviteDetailScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
+      {isDark ? <NightBackground /> : null}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -190,6 +195,9 @@ export default function InviteDetailScreen() {
           { paddingTop: topPad, paddingBottom: bottomPad },
         ]}>
         <View style={styles.container}>
+          <View style={{ paddingBottom: 2 }}>
+            <PalyaLogo size={24} />
+          </View>
           <IOSGroupedCard style={styles.heroCard}>
             <View style={styles.heroBanner}>
               <Image

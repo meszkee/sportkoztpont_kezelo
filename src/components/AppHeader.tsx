@@ -24,6 +24,7 @@ import {
   ROLE_LABELS,
   Space,
 } from '@/constants/designSystem';
+import { PalyaLogo } from '@/components/night/PalyaLogo';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 const USE_NATIVE_DRIVER = Platform.OS !== 'web';
@@ -90,20 +91,8 @@ export function AppHeader() {
           getWebBlurStyle(24),
         ]}>
         <View style={styles.inner}>
-          <View style={styles.brandRow}>
-            <View
-              style={[
-                styles.logoMark,
-                isCompact && styles.logoMarkCompact,
-                { backgroundColor: palette.heroBg, borderColor: palette.heroBorder },
-              ]}>
-              <Ionicons name="tennisball" size={isCompact ? 15 : 17} color={palette.accent} />
-            </View>
-            <View style={styles.brandTextWrap}>
-              <Text style={[styles.brandName, { color: palette.text }]} numberOfLines={1}>
-                PályaPont
-              </Text>
-            </View>
+          <View style={styles.brandRow} accessible accessibilityRole="header" accessibilityLabel="Pálya">
+            <PalyaLogo size={isCompact ? 22 : 24} />
           </View>
 
           <View style={[styles.rightActions, { gap: isCompact ? 6 : 8 }]}>

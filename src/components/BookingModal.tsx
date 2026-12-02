@@ -16,7 +16,6 @@ import {
 import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
 import {
   IOSBanner,
-  IOSButton,
   IOSGroupedCard,
   IOSSeparator,
 } from '@/components/ios/IOSPrimitives';
@@ -32,6 +31,7 @@ import {
   SPORT_META,
 } from '@/constants/designSystem';
 import { SPORT_IMAGES } from '@/constants/sportMedia';
+import { SwipeToConfirm } from '@/components/night/SwipeToConfirm';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Court } from '@/types/domain';
 import {
@@ -411,13 +411,12 @@ export function BookingModal({
 
               {error ? <IOSBanner tone="danger" text={error} /> : null}
 
-              <IOSButton
-                label={submitting ? 'Mentés...' : 'Foglalás véglegesítése'}
-                icon="checkmark-circle-outline"
-                loading={submitting}
-                disabled={!limitCheck.allowed || submitting}
-                fullWidth
-                onPress={handleConfirm}
+              <SwipeToConfirm
+                key={error ?? 'swipe'}
+                label="Húzd a foglaláshoz"
+                doneLabel={submitting ? 'Mentés...' : 'Lefoglalva'}
+                disabled={!limitCheck.allowed}
+                onConfirm={handleConfirm}
               />
             </ScrollView>
           )}

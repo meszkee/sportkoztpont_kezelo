@@ -173,7 +173,7 @@ export default function ManagerAdminScreen() {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
+    <View style={[styles.screen, !isDark && { backgroundColor: palette.canvas }]}>
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,

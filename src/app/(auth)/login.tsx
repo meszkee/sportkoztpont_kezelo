@@ -1,8 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Link } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,48 +17,52 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import {
-  AnimatedPressable,
-  FadeSlideIn,
-} from '@/components/glass/GlassPrimitives';
-import {
-  IOSBanner,
-  IOSButton,
-  IOSGroupedCard,
-  IOSSectionHeader,
-  IOSSeparator,
-} from '@/components/ios/IOSPrimitives';
-import {
-  getCardShadow,
-  getHeroScrimStyle,
-  getWebBlurStyle,
-  IOSType,
-  Radius,
-  ROLE_LABELS,
-  Space,
-} from '@/constants/designSystem';
+import { IOSBanner } from '@/components/ios/IOSPrimitives';
+import { GlowButton } from '@/components/night/GlowButton';
+import { NightBackground } from '@/components/night/NightBackground';
+import { PalyaLogo } from '@/components/night/PalyaLogo';
+import { Fonts, ROLE_LABELS } from '@/constants/designSystem';
 import { SPORT_IMAGES } from '@/constants/sportMedia';
-import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
+import { useAppStore } from '@/context/AppStoreContext';
 import { DEMO_ACCOUNTS, DemoAccountPreset } from '@/data/seedData';
 
+type Step = 'intro' | 'form';
+
 export default function LoginScreen() {
-  const { palette, isDark } = useAppPalette();
   const { syncError, login, quickLoginDemo } = useAppStore();
 
+  const [step, setStep] = useState<Step>('intro');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const sheet = useRef(new Animated.Value(0)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (step !== 'form') return;
+    sheet.setValue(reduceMotion ? 1 : 0);
+    if (!reduceMotion) {
+      Animated.timing(sheet, {
+        toValue: 1,
+        duration: 420,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [step, reduceMotion, sheet]);
+
   const handleLogin = async () => {
     setError(null);
     setSubmitting(true);
     try {
       const res = await login(email, password);
-      if (!res.ok) {
-        setError(res.error ?? 'Sikertelen bejelentkezés.');
-      }
+      if (!res.ok) setError(res.error ?? 'Sikertelen bejelentkezés.');
     } finally {
       setSubmitting(false);
     }
@@ -66,369 +73,318 @@ export default function LoginScreen() {
     setSubmitting(true);
     try {
       const res = await quickLoginDemo(acc.id);
-      if (!res.ok) {
-        setError(res.error ?? 'Sikertelen belépés.');
-      }
+      if (!res.ok) setError(res.error ?? 'Sikertelen belépés.');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const intro = step === 'intro';
+
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.canvas }]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.container}>
-            {/* Compact Cinematic Glass Stadium Hero */}
-            <FadeSlideIn duration={380}>
-              <View style={[styles.heroCard, { borderColor: palette.heroBorder }, getCardShadow(isDark)]}>
-                <Image
-                  source={SPORT_IMAGES.foci}
-                  style={StyleSheet.absoluteFill}
-                  contentFit="cover"
+    <View style={styles.root}>
+      <NightBackground variant="mist" />
+      <Image
+        source={SPORT_IMAGES.kezilabda}
+        style={styles.photo}
+        contentFit="cover"
+        accessibilityIgnoresInvertColors
+      />
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.flex}>
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}>
+            <View style={styles.logoRow}>
+              <PalyaLogo size={34} />
+            </View>
+
+            <View style={[styles.hero, intro ? styles.heroIntro : styles.heroForm]}>
+              <Text style={styles.caption}>PályaPont sportközpont</Text>
+              <Text style={styles.title} accessibilityRole="header">
+                A pálya vár
+              </Text>
+              {intro ? (
+                <Text style={styles.lead}>
+                  Nézd meg a szabad órákat, és foglalj pár másodperc alatt.
+                </Text>
+              ) : null}
+            </View>
+
+            {intro ? (
+              <View style={styles.introBottom}>
+                <GlowButton
+                  label="Kezdjük"
+                  icon="paper-plane"
+                  onPress={() => setStep('form')}
+                  style={styles.fullWidth}
                 />
-                <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
-
-                <View
-                  style={[
-                    styles.logoBox,
-                    { backgroundColor: palette.darkGlassBg, borderColor: palette.darkGlassBorder },
-                    getWebBlurStyle(16),
-                  ]}>
-                  <Ionicons name="tennisball" size={24} color={palette.accent} />
-                </View>
-
-                <View style={styles.heroTextWrap}>
-                  <Text style={styles.heroTitle}>PályaPont</Text>
-                </View>
+                <Text style={styles.registerDark}>
+                  Még nincs fiókod?{' '}
+                  <Link href="/(auth)/register" style={styles.registerDarkLink}>
+                    Regisztráció
+                  </Link>
+                </Text>
               </View>
-            </FadeSlideIn>
-
-            {/* Stacked Mobile-First Frosted Glass Login Form */}
-            <FadeSlideIn delay={90} duration={380}>
-              <View style={styles.sectionBlock}>
-                <IOSSectionHeader title="Bejelentkezés" />
-                <IOSGroupedCard elevated style={styles.formCard}>
-                  <View style={styles.fieldGroup}>
-                    <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
-                      E-mail-cím
-                    </Text>
-                    <View
-                      style={[
-                        styles.fieldBox,
-                        { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
-                      ]}>
-                      <Ionicons name="mail-outline" size={18} color={palette.primaryText} />
-                      <TextInput
-                        value={email}
-                        onChangeText={setEmail}
-                        autoCapitalize="none"
-                        autoComplete="email"
-                        keyboardType="email-address"
-                        placeholder="nev@pelda.hu"
-                        placeholderTextColor={palette.textMuted}
-                        accessibilityLabel="E-mail-cím"
-                        style={[styles.fieldInput, { color: palette.text }]}
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.fieldGroup}>
-                    <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>
-                      Jelszó
-                    </Text>
-                    <View
-                      style={[
-                        styles.fieldBox,
-                        { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
-                      ]}>
-                      <Ionicons name="lock-closed-outline" size={18} color={palette.primaryText} />
-                      <TextInput
-                        value={password}
-                        onChangeText={setPassword}
-                        secureTextEntry={!showPassword}
-                        autoComplete="password"
-                        placeholder="Add meg a jelszavad"
-                        placeholderTextColor={palette.textMuted}
-                        accessibilityLabel="Jelszó"
-                        style={[styles.fieldInput, { color: palette.text }]}
-                      />
-                      <Pressable
-                        onPress={() => setShowPassword((v) => !v)}
-                        accessibilityRole="button"
-                        accessibilityLabel={showPassword ? 'Jelszó elrejtése' : 'Jelszó mutatása'}
-                        hitSlop={6}
-                        style={styles.eyeBtn}>
-                        <Ionicons
-                          name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                          size={20}
-                          color={palette.textMuted}
-                        />
-                      </Pressable>
-                    </View>
-                  </View>
-                </IOSGroupedCard>
+            ) : (
+              <Animated.View
+                style={[
+                  styles.sheet,
+                  {
+                    opacity: sheet,
+                    transform: [
+                      { translateY: sheet.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) },
+                    ],
+                  },
+                ]}>
+                <View style={styles.sheetHead}>
+                  <Text style={styles.sheetTitle} accessibilityRole="header">
+                    Bejelentkezés
+                  </Text>
+                  <Pressable
+                    onPress={() => setStep('intro')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Vissza a nyitóképre"
+                    style={styles.closeBtn}>
+                    <Ionicons name="close" size={20} color="#EEF2FF" />
+                  </Pressable>
+                </View>
 
                 {error ? <IOSBanner tone="danger" text={error} /> : null}
                 {syncError ? <IOSBanner tone="danger" text={syncError} /> : null}
 
-                <IOSButton
-                  label={submitting ? 'Belépés...' : 'Belépés'}
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>E-mail-cím</Text>
+                  <TextInput
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    placeholder="nev@pelda.hu"
+                    placeholderTextColor="#7D89A8"
+                    style={styles.input}
+                    accessibilityLabel="E-mail-cím"
+                  />
+                </View>
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Jelszó</Text>
+                  <View>
+                    <TextInput
+                      value={password}
+                      onChangeText={setPassword}
+                      secureTextEntry={!showPassword}
+                      autoComplete="password"
+                      placeholder="Add meg a jelszavad"
+                      placeholderTextColor="#7D89A8"
+                      style={[styles.input, { paddingRight: 52 }]}
+                      accessibilityLabel="Jelszó"
+                      onSubmitEditing={handleLogin}
+                    />
+                    <Pressable
+                      onPress={() => setShowPassword((v) => !v)}
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Jelszó elrejtése' : 'Jelszó megjelenítése'}
+                      style={styles.eye}>
+                      <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={20} color="#8D98B8" />
+                    </Pressable>
+                  </View>
+                </View>
+
+                <GlowButton
+                  label="Belépés"
                   icon="log-in-outline"
                   loading={submitting}
-                  fullWidth
                   onPress={handleLogin}
+                  style={styles.fullWidth}
                 />
 
-                <View style={styles.registerRow}>
-                  <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
-                    Még nincs fiókod?
-                  </Text>
-                  <Link href="/(auth)/register" asChild>
-                    <Pressable
-                      accessibilityRole="link"
-                      hitSlop={8}
-                      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                      <Text style={[styles.registerLink, { color: palette.primaryText }]}>
-                        Regisztráció
-                      </Text>
-                    </Pressable>
-                  </Link>
+                <Text style={styles.demoTitle}>Gyors belépés demó fiókkal</Text>
+                <View style={styles.demoGrid}>
+                  {DEMO_ACCOUNTS.map((acc) => (
+                    <DemoPill
+                      key={acc.id}
+                      acc={acc}
+                      disabled={submitting}
+                      onPress={() => handleQuickLogin(acc)}
+                    />
+                  ))}
                 </View>
-              </View>
-            </FadeSlideIn>
 
-            {/* Quick Demo Login (both local & Supabase modes) */}
-            <FadeSlideIn delay={170} duration={380}>
-              <View style={styles.sectionBlock}>
-                <IOSSectionHeader title="Gyors bejelentkezés" />
-                <IOSGroupedCard>
-                  {DEMO_ACCOUNTS.map((acc, idx) => {
-                    const initials = acc.name
-                      .split(' ')
-                      .map((p) => p[0])
-                      .join('')
-                      .slice(0, 2)
-                      .toUpperCase();
-                    const isLow = acc.role === 'player' && acc.points < 50;
-                    const badgeBg =
-                      acc.role === 'manager'
-                        ? palette.primarySoft
-                        : isLow
-                          ? palette.warningSoft
-                          : acc.role === 'receptionist'
-                            ? palette.ownBg
-                            : palette.freeBg;
-                    const badgeFg =
-                      acc.role === 'manager'
-                        ? palette.primaryText
-                        : isLow
-                          ? palette.closedText
-                          : acc.role === 'receptionist'
-                            ? palette.ownText
-                            : palette.freeText;
+                <Text style={styles.register}>
+                  Még nincs fiókod?{' '}
+                  <Link href="/(auth)/register" style={styles.registerLink}>
+                    Regisztráció
+                  </Link>
+                </Text>
+              </Animated.View>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
+  );
+}
 
-                    return (
-                      <React.Fragment key={acc.id}>
-                        {idx > 0 ? <IOSSeparator inset={60} /> : null}
-                        <AnimatedPressable
-                          disabled={submitting}
-                          onPress={() => handleQuickLogin(acc)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Belépés mint ${acc.name} (${ROLE_LABELS[acc.role]})`}
-                          style={styles.demoRow}>
-                          <View
-                            style={[
-                              styles.demoAvatar,
-                              {
-                                backgroundColor:
-                                  acc.role === 'manager' ? palette.heroBg : palette.primarySoft,
-                              },
-                            ]}>
-                            <Text
-                              style={[
-                                styles.demoAvatarText,
-                                {
-                                  color:
-                                    acc.role === 'manager' ? palette.accent : palette.primaryText,
-                                },
-                              ]}>
-                              {initials}
-                            </Text>
-                          </View>
-                          <View style={styles.demoCenter}>
-                            <View style={styles.demoTopLine}>
-                              <Text style={[styles.demoName, { color: palette.text }]} numberOfLines={1}>
-                                {acc.name}
-                              </Text>
-                              <View style={[styles.badge, { backgroundColor: badgeBg }]}>
-                                <Text style={[styles.badgeText, IOSType.tabular, { color: badgeFg }]}>
-                                  {ROLE_LABELS[acc.role]}
-                                  {acc.role === 'player' ? ` • ${acc.points} pt` : ''}
-                                </Text>
-                              </View>
-                            </View>
-                            <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]} numberOfLines={1}>
-                              {acc.email} • {acc.password}
-                            </Text>
-                          </View>
-                          <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
-                        </AnimatedPressable>
-                      </React.Fragment>
-                    );
-                  })}
-                </IOSGroupedCard>
-              </View>
-            </FadeSlideIn>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+function DemoPill({
+  acc,
+  onPress,
+  disabled,
+}: {
+  acc: DemoAccountPreset;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const initials = acc.name
+    .replace('Dr. ', '')
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  const low = acc.role === 'player' && acc.points < 50;
+  const avatar =
+    acc.role === 'manager'
+      ? { bg: '#EEF2FF', fg: '#070B14' }
+      : acc.role === 'receptionist'
+        ? { bg: '#1B2540', fg: '#B9C9FF' }
+        : low
+          ? { bg: '#FF8A2A', fg: '#1A0E03' }
+          : { bg: '#3D6BFF', fg: '#FFFFFF' };
+  const role = ROLE_LABELS[acc.role] + (acc.role === 'player' ? `, ${acc.points} pt` : '');
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`Belépés mint ${acc.name} (${role})`}
+      style={({ pressed }) => [styles.demoPill, pressed && { opacity: 0.8 }]}>
+      <View style={[styles.demoAvatar, { backgroundColor: avatar.bg }]}>
+        <Text style={[styles.demoInitials, { color: avatar.fg }]}>{initials}</Text>
+      </View>
+      <View style={styles.flexShrink}>
+        <Text style={styles.demoName} numberOfLines={1}>
+          {acc.name.replace('Dr. ', '')}
+        </Text>
+        <Text style={styles.demoRole} numberOfLines={1}>
+          {role}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
+  root: { flex: 1, backgroundColor: '#081426' },
+  flex: { flex: 1 },
+  flexShrink: { flexShrink: 1 },
+  photo: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '55%',
+    opacity: 0.18,
   },
-  flex: {
-    flex: 1,
-  },
-  scroll: {
-    paddingHorizontal: Space.md,
-    paddingTop: Space.md,
-    paddingBottom: Space.xxl,
-    alignItems: 'center',
-  },
-  container: {
-    width: '100%',
-    maxWidth: 460,
-    gap: Space.lg,
-  },
-  heroCard: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    overflow: 'hidden',
-    padding: Space.lg,
-    alignItems: 'center',
-    gap: 10,
-  },
-  logoBox: {
-    width: 52,
-    height: 52,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTextWrap: {
-    alignItems: 'center',
-    gap: 2,
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  heroTagline: {
-    color: 'rgba(255, 255, 255, 0.84)',
-    fontSize: 13,
-    fontWeight: '500',
+  scroll: { flexGrow: 1 },
+  logoRow: { alignItems: 'center', paddingTop: 24 },
+  hero: { alignItems: 'center', paddingHorizontal: 32, gap: 10 },
+  heroIntro: { marginTop: 150 },
+  heroForm: { marginTop: 36, marginBottom: 24 },
+  caption: { fontFamily: Fonts.medium, fontSize: 13, letterSpacing: 0.4, color: '#B9C6DE' },
+  title: {
+    fontFamily: Fonts.light,
+    fontSize: 46,
+    lineHeight: 50,
+    letterSpacing: -1.2,
+    color: '#EEF2FF',
     textAlign: 'center',
   },
-  sectionBlock: {
-    gap: Space.md,
+  lead: {
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    lineHeight: 22,
+    color: '#C9D4E8',
+    textAlign: 'center',
+    maxWidth: 280,
   },
-  formCard: {
-    padding: Space.md,
-    gap: Space.md,
-  },
-  fieldGroup: {
-    gap: 5,
-  },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    paddingHorizontal: 2,
-  },
-  fieldBox: {
-    flexDirection: 'row',
+  introBottom: {
+    marginTop: 'auto',
+    paddingHorizontal: 40,
+    paddingBottom: 32,
+    gap: 18,
     alignItems: 'center',
-    borderRadius: Radius.sm,
+  },
+  fullWidth: { alignSelf: 'stretch' },
+  registerDark: { fontFamily: Fonts.regular, fontSize: 13, color: '#1F2C45' },
+  registerDarkLink: { fontFamily: Fonts.bold, color: '#0A1222', textDecorationLine: 'underline' },
+  sheet: {
+    marginTop: 'auto',
+    backgroundColor: 'rgba(8,14,28,0.94)',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderTopWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    paddingHorizontal: 24,
+    paddingTop: 26,
+    paddingBottom: 28,
+    gap: 14,
+  },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sheetTitle: { fontFamily: Fonts.semibold, fontSize: 22, color: '#EEF2FF', letterSpacing: -0.3 },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  field: { gap: 6 },
+  fieldLabel: { fontFamily: Fonts.semibold, fontSize: 13, color: '#C3CBE3' },
+  input: {
+    height: 50,
+    borderRadius: 25,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    minHeight: 46,
-    gap: 10,
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    paddingHorizontal: 20,
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    color: '#EEF2FF',
   },
-  fieldInput: {
-    flex: 1,
-    fontSize: 16,
-    minHeight: 42,
-  },
-  eyeBtn: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: -6,
-  },
-  registerRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
-    paddingVertical: 4,
-  },
-  registerLink: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  demoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Space.md,
-    paddingVertical: 11,
-    minHeight: 58,
-    gap: Space.md,
-  },
-  demoAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  eye: {
+    position: 'absolute',
+    right: 3,
+    top: 3,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  demoAvatarText: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  demoCenter: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  demoTopLine: {
+  demoTitle: { fontFamily: Fonts.semibold, fontSize: 12, color: '#8D98B8', marginTop: 4 },
+  demoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  demoPill: {
+    flexBasis: '48%',
+    flexGrow: 1,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Space.sm,
+    gap: 8,
+    paddingLeft: 6,
+    paddingRight: 12,
   },
-  demoName: {
-    fontSize: 14,
-    fontWeight: '700',
-    flex: 1,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.full,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
+  demoAvatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  demoInitials: { fontFamily: Fonts.bold, fontSize: 12 },
+  demoName: { fontFamily: Fonts.semibold, fontSize: 13, color: '#EEF2FF' },
+  demoRole: { fontFamily: Fonts.regular, fontSize: 11, color: '#8D98B8' },
+  register: { fontFamily: Fonts.regular, fontSize: 13, color: '#8D98B8', textAlign: 'center' },
+  registerLink: { fontFamily: Fonts.bold, color: '#B9C9FF' },
 });
