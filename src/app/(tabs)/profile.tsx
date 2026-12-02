@@ -8,8 +8,10 @@ import {
   IOSGroupedCard,
   IOSSectionHeader,
   IOSSeparator,
+  Avatar,
+  SplitTitle,
 } from '@/components/ios/IOSPrimitives';
-import { IOSType, Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
+import { FLOATING_TAB_BAR_SPACE, IOSType, Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { checkUserBookingLimit } from '@/utils/bookingRules';
 
@@ -31,26 +33,17 @@ export default function ProfileScreen() {
   const scorePct = Math.max(0, Math.min(100, currentUser.reliabilityPoints));
   const isRestricted = currentUser.role === 'player' && currentUser.reliabilityPoints < 50;
 
-  const initials = currentUser.name
-    .split(' ')
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: palette.canvas }]}
       contentContainerStyle={styles.scrollContent}>
       <View style={styles.container}>
-        <Text style={[IOSType.largeTitle, { color: palette.text }]}>Profil</Text>
+        <SplitTitle size={32} parts={['Az én ', { bold: 'profilom' }]} />
 
         {/* Apple ID-style User Summary */}
         <IOSGroupedCard style={styles.card}>
           <View style={styles.userRow}>
-            <View style={[styles.avatar, { backgroundColor: palette.primarySoft }]}>
-              <Text style={[styles.avatarText, { color: palette.primaryText }]}>{initials}</Text>
-            </View>
+            <Avatar name={currentUser.name} size={56} />
             <View style={styles.userInfo}>
               <Text style={[IOSType.title3, { color: palette.text }]}>{currentUser.name}</Text>
               <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
@@ -250,7 +243,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Space.lg,
-    paddingBottom: Space.xxl,
+    paddingBottom: FLOATING_TAB_BAR_SPACE,
   },
   container: {
     maxWidth: 920,
@@ -266,17 +259,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.md,
-  },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 21,
-    fontWeight: '700',
   },
   userInfo: {
     flex: 1,

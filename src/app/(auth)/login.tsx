@@ -14,17 +14,22 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  Avatar,
+  BrandMark,
+  GlassChip,
+  HeroCard,
   IOSBanner,
   IOSButton,
   IOSGroupedCard,
   IOSSectionHeader,
   IOSSeparator,
+  SplitTitle,
 } from '@/components/ios/IOSPrimitives';
-import { getCardShadow, IOSType, Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
+import { IOSType, Radius, ROLE_LABELS, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 export default function LoginScreen() {
-  const { palette, isDark } = useAppPalette();
+  const { palette } = useAppPalette();
   const { backendMode, syncError, state, login, quickLoginDemo } = useAppStore();
 
   const [email, setEmail] = useState('');
@@ -54,20 +59,26 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.container}>
             {/* Brand Hero */}
-            <View style={styles.hero}>
-              <View
-                style={[
-                  styles.logoBox,
-                  { backgroundColor: palette.primary },
-                  getCardShadow(isDark),
-                ]}>
-                <Ionicons name="tennisball" size={32} color={palette.onPrimary} />
+            <HeroCard
+              style={styles.hero}
+              watermark={<Ionicons name="basketball-outline" size={260} color="#FFFFFF" />}>
+              <BrandMark size={40} inverted />
+              <View style={styles.heroTextBlock}>
+                <SplitTitle
+                  color={palette.onHero}
+                  size={36}
+                  parts={['Foglalj pályát ', { bold: 'pillanatok' }, ' alatt.']}
+                />
+                <Text style={[styles.tagline, { color: palette.onHeroMuted }]}>
+                  {state.center.name}: foci, kosár, kézi és vízilabda. 14 napos naptár, fizetés a
+                  helyszínen.
+                </Text>
               </View>
-              <Text style={[IOSType.largeTitle, { color: palette.text }]}>PályaPont</Text>
-              <Text style={[styles.tagline, { color: palette.textMuted }]}>
-                {state.center.name} • Online pályafoglalás
-              </Text>
-            </View>
+              <View style={styles.heroChips}>
+                <GlassChip tone="hero" icon="calendar-outline" label="14 nap előre" />
+                <GlassChip tone="hero" icon="cash-outline" label="Helyszíni fizetés" />
+              </View>
+            </HeroCard>
 
             {/* Inset Grouped Login Form */}
             <View style={styles.sectionBlock}>
@@ -124,6 +135,7 @@ export default function LoginScreen() {
                 label={submitting ? 'Belépés...' : 'Belépés'}
                 loading={submitting}
                 fullWidth
+                leadingArrow
                 onPress={handleLogin}
               />
 
@@ -153,12 +165,6 @@ export default function LoginScreen() {
                     .filter((u) => u.emailVerified)
                     .slice(0, 4)
                     .map((u, idx) => {
-                      const initials = u.name
-                        .split(' ')
-                        .map((p) => p[0])
-                        .join('')
-                        .slice(0, 2)
-                        .toUpperCase();
                       const isLow = u.role === 'player' && u.reliabilityPoints < 50;
                       const badgeBg =
                         u.role === 'manager'
@@ -184,11 +190,7 @@ export default function LoginScreen() {
                               styles.demoRow,
                               { opacity: pressed ? 0.65 : 1 },
                             ]}>
-                            <View style={[styles.demoAvatar, { backgroundColor: palette.primarySoft }]}>
-                              <Text style={[styles.demoAvatarText, { color: palette.primaryText }]}>
-                                {initials}
-                              </Text>
-                            </View>
+                            <Avatar name={u.name} size={38} />
                             <View style={styles.demoCenter}>
                               <View style={styles.demoTopLine}>
                                 <Text style={[styles.demoName, { color: palette.text }]} numberOfLines={1}>
@@ -239,21 +241,23 @@ const styles = StyleSheet.create({
     gap: Space.xl,
   },
   hero: {
-    alignItems: 'center',
-    gap: 6,
-    paddingTop: Space.sm,
+    padding: Space.xl,
+    paddingTop: Space.xl,
+    minHeight: 340,
+    justifyContent: 'space-between',
+    gap: Space.xl,
   },
-  logoBox: {
-    width: 68,
-    height: 68,
-    borderRadius: Radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
+  heroTextBlock: {
+    gap: Space.md,
+  },
+  heroChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Space.sm,
   },
   tagline: {
     fontSize: 15,
-    textAlign: 'center',
+    lineHeight: 21,
   },
   sectionBlock: {
     gap: Space.md,
@@ -301,17 +305,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     minHeight: 60,
     gap: Space.md,
-  },
-  demoAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  demoAvatarText: {
-    fontSize: 13,
-    fontWeight: '700',
   },
   demoCenter: {
     flex: 1,

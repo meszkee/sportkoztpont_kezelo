@@ -19,6 +19,7 @@ import {
   IOSGroupedCard,
   IOSSectionHeader,
   IOSSeparator,
+  SplitTitle,
 } from '@/components/ios/IOSPrimitives';
 import { IOSType, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
@@ -79,9 +80,7 @@ export default function RegisterScreen() {
 
             <View style={styles.sectionBlock}>
               <View style={styles.titleBlock}>
-                <Text style={[IOSType.largeTitle, { color: palette.text }]}>
-                  Játékos regisztráció
-                </Text>
+                <SplitTitle size={32} parts={['Játékos ', { bold: 'regisztráció' }]} />
                 <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
                   Egy e-mail-címmel és telefonszámmal csak egy fiók hozható létre. Új fiókkal 100
                   megbízhatósági ponttal indulsz.

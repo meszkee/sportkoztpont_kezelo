@@ -8,9 +8,10 @@ import {
   IOSGroupedCard,
   IOSSegmentedControl,
   IOSSeparator,
+  SplitTitle,
 } from '@/components/ios/IOSPrimitives';
 import { SportIcon } from '@/components/SportIcon';
-import { IOSType, Radius, Space } from '@/constants/designSystem';
+import { FLOATING_TAB_BAR_SPACE, IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Booking } from '@/types/domain';
 import {
@@ -198,9 +199,10 @@ export default function BookingsScreen() {
       contentContainerStyle={styles.scrollContent}>
       <View style={styles.container}>
         <View style={styles.headerRow}>
-          <Text style={[IOSType.largeTitle, { color: palette.text }]}>
-            {isReceptionist ? 'Napi nézet' : 'Foglalásaim'}
-          </Text>
+          <SplitTitle
+            size={32}
+            parts={isReceptionist ? ['Napi ', { bold: 'nézet' }] : ['Saját ', { bold: 'foglalásaim' }]}
+          />
           {isReceptionist ? (
             <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
               Sportközpont foglalások • Az élő GPS jelenlét és telefonos rögzítés a Sprint 2–3-ban érkezik.
@@ -251,7 +253,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Space.lg,
-    paddingBottom: Space.xxl,
+    paddingBottom: FLOATING_TAB_BAR_SPACE,
   },
   container: {
     maxWidth: 920,

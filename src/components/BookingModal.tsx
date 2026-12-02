@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
+  GlassChip,
+  HeroCard,
   IOSBanner,
   IOSButton,
   IOSGroupedCard,
@@ -86,19 +88,16 @@ export function BookingModal({
 
           <ScrollView contentContainerStyle={styles.body}>
             {/* Court & Slot summary */}
-            <IOSGroupedCard style={styles.summaryCard}>
-              <View style={styles.titleRow}>
-                <View style={[styles.iconBox, { backgroundColor: palette.primarySoft }]}>
-                  <SportIcon sport={court.sport} size={22} color={palette.primary} />
-                </View>
-                <View style={styles.headerText}>
-                  <Text style={[IOSType.headline, { color: palette.text }]}>{court.name}</Text>
-                  <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
-                    {SPORT_META[court.sport].label} • {dateKey} • {formatHourRange(hour)}
-                  </Text>
-                </View>
+            <HeroCard
+              style={styles.summaryCard}
+              watermark={<SportIcon sport={court.sport} size={170} color="#FFFFFF" />}>
+              <GlassChip tone="hero" uppercase label={SPORT_META[court.sport].label} />
+              <Text style={[styles.heroTitle, { color: palette.onHero }]}>{court.name}</Text>
+              <View style={styles.heroChips}>
+                <GlassChip tone="hero" icon="calendar-outline" label={dateKey} />
+                <GlassChip tone="hero" icon="time-outline" label={formatHourRange(hour)} />
               </View>
-            </IOSGroupedCard>
+            </HeroCard>
 
             {/* Divisible hall explanation (US-12) */}
             {parentCourt || childCourts.length > 0 ? (
@@ -192,6 +191,7 @@ export function BookingModal({
               loading={submitting}
               disabled={!limitCheck.allowed || submitting}
               fullWidth
+              leadingArrow
               onPress={handleConfirm}
             />
           </ScrollView>
@@ -221,23 +221,19 @@ const styles = StyleSheet.create({
     gap: Space.md,
   },
   summaryCard: {
-    padding: Space.lg,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    padding: Space.xl,
     gap: Space.md,
   },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
+  heroTitle: {
+    fontSize: 26,
+    lineHeight: 31,
+    fontWeight: '500',
+    letterSpacing: -0.7,
   },
-  headerText: {
-    flex: 1,
-    gap: 2,
+  heroChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Space.sm,
   },
   priceRow: {
     flexDirection: 'row',
@@ -258,7 +254,7 @@ const styles = StyleSheet.create({
   stepperPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: Radius.sm,
+    borderRadius: Radius.full,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },

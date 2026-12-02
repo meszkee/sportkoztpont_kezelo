@@ -4,13 +4,23 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookingModal } from '@/components/BookingModal';
 import {
+  GlassChip,
+  HeroCard,
   IOSBanner,
   IOSGroupedCard,
   IOSSectionHeader,
   IOSSeparator,
+  SplitTitle,
 } from '@/components/ios/IOSPrimitives';
 import { SportIcon } from '@/components/SportIcon';
-import { getCardShadow, IOSType, Radius, Space, SPORT_META } from '@/constants/designSystem';
+import {
+  FLOATING_TAB_BAR_SPACE,
+  getCardShadow,
+  IOSType,
+  Radius,
+  Space,
+  SPORT_META,
+} from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { SlotState, SportType } from '@/types/domain';
 import {
@@ -30,6 +40,8 @@ const SPORT_FILTERS: Array<{ id: 'all' | SportType; label: string }> = [
   { id: 'vizilabda', label: 'Vízilabda' },
   { id: 'egyeb', label: 'Egyéb' },
 ];
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export default function CalendarBookingScreen() {
   const { palette, isDark } = useAppPalette();
@@ -88,20 +100,31 @@ export default function CalendarBookingScreen() {
     : { allowed: true, activeCount: 0 };
 
   const relation = activeCourt ? getRelatedCourtIds(activeCourt, state.courts) : null;
+  const freeSlots = slots.filter((s) => s.kind === 'free' && !s.isPast);
+  const firstFree = freeSlots[0] ?? null;
+
+  const goToNextCourt = () => {
+    if (!activeCourt || filteredCourts.length < 2) return;
+    const idx = filteredCourts.findIndex((c) => c.id === activeCourt.id);
+    setSelectedCourtId(filteredCourts[(idx + 1) % filteredCourts.length].id);
+  };
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.container}>
-          {/* Large Title Header */}
+          {/* Editorial headline */}
           <View style={styles.pageHeader}>
-            <Text style={[IOSType.largeTitle, { color: palette.text }]}>Időpontok</Text>
+            <SplitTitle
+              size={32}
+              parts={['Foglald le a ', { bold: 'következő' }, ' meccsed.']}
+            />
             <Text style={[IOSType.subhead, IOSType.tabular, { color: palette.textMuted }]}>
-              {activeDateMeta.dayShort}, {activeDateMeta.monthShort} {activeDateMeta.dayNum}. • 14 napos naptár
+              {activeDateMeta.dayShort}, {activeDateMeta.monthShort} {activeDateMeta.dayNum}. •
+              14 napos naptár • Fizetés a helyszínen
             </Text>
           </View>
 
-          {/* 50-point limit banner when active */}
           {currentUser && currentUser.role === 'player' && currentUser.reliabilityPoints < 50 ? (
             <IOSBanner
               tone="warning"
@@ -112,42 +135,189 @@ export default function CalendarBookingScreen() {
 
           {toast ? <IOSBanner tone="success" icon="checkmark-circle" text={toast} /> : null}
 
-          {/* Sport filters */}
+          {/* Day strip */}
           <View style={styles.section}>
-            <IOSSectionHeader title="Sportág és pálya" rightLabel={`${filteredCourts.length} pálya`} />
+            <IOSSectionHeader title="Foglalási naptár" rightLabel="14 nap" />
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.hScroll}>
-              {SPORT_FILTERS.map((f) => {
-                const active = sportFilter === f.id;
+              contentContainerStyle={styles.dayScroll}>
+              {dates.map((d) => {
+                const active = d.dateKey === selectedDate;
                 return (
                   <Pressable
-                    key={f.id}
-                    onPress={() => setSportFilter(f.id)}
+                    key={d.dateKey}
+                    onPress={() => setSelectedDate(d.dateKey)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
+                    accessibilityLabel={`${d.dayShort} ${d.monthShort} ${d.dayNum}`}
                     style={({ pressed }) => [
-                      styles.filterChip,
+                      styles.dayCapsule,
                       {
-                        backgroundColor: active ? palette.primary : palette.surface,
-                        opacity: pressed ? 0.78 : 1,
+                        backgroundColor: active ? palette.accent : palette.surfaceElevated,
+                        opacity: pressed ? 0.75 : 1,
                       },
                       !active && getCardShadow(isDark),
                     ]}>
                     <Text
+                      numberOfLines={1}
                       style={[
-                        styles.filterChipText,
-                        { color: active ? palette.onPrimary : palette.textSecondary },
+                        styles.dayLabel,
+                        { color: active ? palette.onAccent : palette.textSecondary },
                       ]}>
-                      {f.label}
+                      {d.dayShort}
                     </Text>
+                    <View
+                      style={[
+                        styles.dayCircle,
+                        active
+                          ? { backgroundColor: 'rgba(255,255,255,0.18)', borderColor: 'rgba(255,255,255,0.75)' }
+                          : { backgroundColor: palette.canvas, borderColor: 'transparent' },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.dayNum,
+                          IOSType.tabular,
+                          { color: active ? palette.onAccent : palette.text },
+                        ]}>
+                        {d.dayNum}
+                      </Text>
+                    </View>
                   </Pressable>
                 );
               })}
             </ScrollView>
+          </View>
 
-            {/* Court selector cards */}
+          {/* Sport filter pills */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.hScroll}>
+            {SPORT_FILTERS.map((f) => {
+              const active = sportFilter === f.id;
+              return (
+                <Pressable
+                  key={f.id}
+                  onPress={() => setSportFilter(f.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    {
+                      backgroundColor: active ? palette.primary : palette.surfaceElevated,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}>
+                  {f.id !== 'all' ? (
+                    <SportIcon
+                      sport={f.id}
+                      size={15}
+                      color={active ? palette.onPrimary : palette.textSecondary}
+                    />
+                  ) : null}
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      { color: active ? palette.onPrimary : palette.textSecondary },
+                    ]}>
+                    {f.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Featured: selected court */}
+          {activeCourt ? (
+            <HeroCard
+              style={styles.featured}
+              watermark={<SportIcon sport={activeCourt.sport} size={210} color="#FFFFFF" />}>
+              <View style={styles.featuredTop}>
+                <Text style={[styles.featuredOverline, { color: palette.onHeroMuted }]}>
+                  Kiválasztott pálya
+                </Text>
+                <GlassChip tone="hero" uppercase label={SPORT_META[activeCourt.sport].label} />
+              </View>
+
+              <Text style={[styles.featuredTitle, { color: palette.onHero }]} numberOfLines={2}>
+                {activeCourt.name}
+              </Text>
+
+              <View style={styles.chipRow}>
+                <GlassChip
+                  tone="hero"
+                  icon="time-outline"
+                  label={`${pad2(activeCourt.openHour)}:00–${pad2(activeCourt.closeHour)}:00`}
+                />
+                <GlassChip
+                  tone="hero"
+                  icon="cash-outline"
+                  label={`${formatCurrency(activeCourt.hourlyRate)}/óra`}
+                />
+                <GlassChip
+                  tone="hero"
+                  icon="people-outline"
+                  label={`~${formatCurrency(activeCourt.hourlyRate / activeCourt.recommendedCapacity)}/fő`}
+                />
+              </View>
+
+              {relation?.parentCourt || (relation && relation.childCourts.length > 0) ? (
+                <Text style={[styles.featuredHint, { color: palette.onHeroMuted }]} numberOfLines={2}>
+                  {relation.parentCourt
+                    ? `Osztható terem részpályája (${relation.parentCourt.name})`
+                    : `Egész csarnok • részpályák: ${relation.childCourts.map((c) => c.name).join(', ')}`}
+                </Text>
+              ) : null}
+
+              <View style={styles.featuredActions}>
+                <Pressable
+                  disabled={!firstFree}
+                  onPress={() => firstFree && setModalHour(firstFree.hour)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    firstFree
+                      ? `Első szabad időpont foglalása: ${formatHourRange(firstFree.hour)}`
+                      : 'Nincs szabad időpont'
+                  }
+                  style={({ pressed }) => [
+                    styles.knobPill,
+                    {
+                      backgroundColor: palette.onHero,
+                      opacity: !firstFree ? 0.6 : pressed ? 0.85 : 1,
+                    },
+                  ]}>
+                  <View style={[styles.knob, { backgroundColor: palette.heroTo }]}>
+                    <Ionicons name="arrow-forward" size={18} color={palette.onHero} />
+                  </View>
+                  <Text style={[styles.knobLabel, IOSType.tabular, { color: palette.heroTo }]} numberOfLines={1}>
+                    {firstFree ? `Foglalás ${pad2(firstFree.hour)}:00-ra` : 'Nincs szabad sáv'}
+                  </Text>
+                </Pressable>
+
+                {filteredCourts.length > 1 ? (
+                  <Pressable
+                    onPress={goToNextCourt}
+                    accessibilityRole="button"
+                    accessibilityLabel="Következő pálya"
+                    style={({ pressed }) => [
+                      styles.nextPill,
+                      {
+                        backgroundColor: palette.heroChip,
+                        borderColor: palette.heroChipBorder,
+                        opacity: pressed ? 0.75 : 1,
+                      },
+                    ]}>
+                    <Ionicons name="chevron-forward" size={20} color={palette.onHero} />
+                  </Pressable>
+                ) : null}
+              </View>
+            </HeroCard>
+          ) : null}
+
+          {/* Court tiles */}
+          <View style={styles.section}>
+            <IOSSectionHeader title="Pályák" rightLabel={`${filteredCourts.length} pálya`} />
             {filteredCourts.length === 0 ? (
               <IOSGroupedCard style={styles.emptyBox}>
                 <Ionicons name="search-outline" size={28} color={palette.textMuted} />
@@ -172,64 +342,36 @@ export default function CalendarBookingScreen() {
                       onPress={() => setSelectedCourtId(c.id)}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
+                      accessibilityLabel={c.name}
                       style={({ pressed }) => [
-                        styles.courtCard,
+                        styles.tileOuter,
                         {
-                          backgroundColor: palette.surface,
-                          borderColor: selected ? palette.primary : 'transparent',
-                          borderWidth: 2,
+                          borderColor: selected ? palette.accent : 'transparent',
                           opacity: pressed ? 0.85 : 1,
                         },
-                        getCardShadow(isDark),
                       ]}>
-                      <View style={styles.courtCardTop}>
-                        <View
-                          style={[
-                            styles.courtIconWrap,
-                            {
-                              backgroundColor: selected
-                                ? palette.primarySoft
-                                : palette.surfaceSubtle,
-                            },
-                          ]}>
-                          <SportIcon
-                            sport={c.sport}
-                            size={18}
-                            color={selected ? palette.primary : palette.textSecondary}
+                      <HeroCard
+                        style={styles.tile}
+                        watermark={<SportIcon sport={c.sport} size={120} color="#FFFFFF" />}>
+                        <View style={styles.tileChips}>
+                          <GlassChip
+                            tone="hero"
+                            icon="cash-outline"
+                            label={formatCurrency(c.hourlyRate)}
                           />
-                        </View>
-                        <View style={styles.courtRateRow}>
-                          <Text
-                            style={[
-                              styles.courtRate,
-                              IOSType.tabular,
-                              { color: selected ? palette.primaryText : palette.text },
-                            ]}>
-                            {formatCurrency(c.hourlyRate)}/óra
-                          </Text>
-                          {selected ? (
-                            <Ionicons name="checkmark-circle" size={18} color={palette.primary} />
+                          {rel.parentCourt || rel.childCourts.length > 0 ? (
+                            <GlassChip tone="hero" label={rel.parentCourt ? 'Részpálya' : 'Osztható'} />
                           ) : null}
                         </View>
-                      </View>
-
-                      <Text style={[styles.courtName, { color: palette.text }]} numberOfLines={2}>
-                        {c.name}
-                      </Text>
-
-                      <View style={styles.courtMetaRow}>
-                        <Text style={[styles.courtMeta, IOSType.tabular, { color: palette.textMuted }]}>
-                          {String(c.openHour).padStart(2, '0')}:00–
-                          {String(c.closeHour).padStart(2, '0')}:00
-                        </Text>
-                        {rel.parentCourt || rel.childCourts.length > 0 ? (
-                          <View style={[styles.divBadge, { backgroundColor: palette.primarySoft }]}>
-                            <Text style={[styles.divBadgeText, { color: palette.primaryText }]}>
-                              {rel.parentCourt ? 'Részpálya' : 'Osztható'}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
+                        <View style={styles.tileBottom}>
+                          <Text style={[styles.tileName, { color: palette.onHero }]} numberOfLines={2}>
+                            {c.name}
+                          </Text>
+                          {selected ? (
+                            <Ionicons name="checkmark-circle" size={20} color={palette.onHero} />
+                          ) : null}
+                        </View>
+                      </HeroCard>
                     </Pressable>
                   );
                 })}
@@ -237,227 +379,108 @@ export default function CalendarBookingScreen() {
             )}
           </View>
 
-          {/* 14-day Date strip */}
-          <View style={styles.section}>
-            <IOSSectionHeader title="Dátum" />
-            <IOSGroupedCard style={styles.dateStripCard}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.dateScroll}>
-                {dates.map((d) => {
-                  const active = d.dateKey === selectedDate;
-                  return (
-                    <Pressable
-                      key={d.dateKey}
-                      onPress={() => setSelectedDate(d.dateKey)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={`${d.dayShort} ${d.monthShort} ${d.dayNum}`}
-                      style={({ pressed }) => [
-                        styles.dateItem,
-                        { opacity: pressed ? 0.72 : 1 },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.dateDay,
-                          { color: active ? palette.primaryText : palette.textMuted },
-                        ]}>
-                        {d.dayShort}
-                      </Text>
-                      <View
-                        style={[
-                          styles.dateCircle,
-                          {
-                            backgroundColor: active ? palette.primary : 'transparent',
-                          },
-                        ]}>
-                        <Text
-                          style={[
-                            styles.dateNum,
-                            IOSType.tabular,
-                            { color: active ? palette.onPrimary : palette.text },
-                          ]}>
-                          {d.dayNum}
-                        </Text>
-                      </View>
-                      <Text
-                        style={[
-                          styles.dateMonth,
-                          { color: active ? palette.primaryText : palette.textMuted },
-                        ]}>
-                        {d.monthShort}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </IOSGroupedCard>
-          </View>
-
-          {/* Selected court summary + Hourly slots */}
+          {/* Hourly slots */}
           {activeCourt ? (
             <View style={styles.section}>
-              <IOSGroupedCard style={styles.summaryCard}>
-                <View style={styles.summaryTop}>
-                  <View style={styles.summaryTitleWrap}>
-                    <Text style={[IOSType.title3, { color: palette.text }]}>
-                      {activeCourt.name}
-                    </Text>
-                    <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
-                      {SPORT_META[activeCourt.sport].label} • {formatCurrency(activeCourt.hourlyRate)}/óra (~
-                      {formatCurrency(activeCourt.hourlyRate / activeCourt.recommendedCapacity)}/fő{' '}
-                      {activeCourt.recommendedCapacity} főnél)
-                    </Text>
-                  </View>
-                  <View style={[styles.cashPill, { backgroundColor: palette.primarySoft }]}>
-                    <Ionicons name="cash-outline" size={14} color={palette.primaryText} />
-                    <Text style={[styles.cashPillText, { color: palette.primaryText }]}>
-                      Fizetés a helyszínen
-                    </Text>
-                  </View>
-                </View>
+              <IOSSectionHeader title="Órás idősávok" rightLabel={`${freeSlots.length} szabad`} />
 
-                {relation?.parentCourt ? (
-                  <View style={[styles.relationRow, { backgroundColor: palette.surfaceSubtle }]}>
-                    <Ionicons name="git-branch-outline" size={15} color={palette.primaryText} />
-                    <Text style={[styles.relationHint, { color: palette.textSecondary }]}>
-                      Osztható terem részpályája ({relation.parentCourt.name})
-                    </Text>
-                  </View>
-                ) : null}
+              <View style={styles.legendRow}>
+                <LegendDot color={palette.freeDot} label="Szabad" textColor={palette.textSecondary} />
+                <LegendDot color={palette.ownDot} label="Saját" textColor={palette.textSecondary} />
+                <LegendDot color={palette.bookedDot} label="Foglalt" textColor={palette.textSecondary} />
+                <LegendDot color={palette.conflictDot} label="Ütköző" textColor={palette.textSecondary} />
+                <LegendDot color={palette.closedDot} label="Lezárva" textColor={palette.textSecondary} />
+              </View>
 
-                {relation && relation.childCourts.length > 0 ? (
-                  <View style={[styles.relationRow, { backgroundColor: palette.surfaceSubtle }]}>
-                    <Ionicons name="git-branch-outline" size={15} color={palette.primaryText} />
-                    <Text style={[styles.relationHint, { color: palette.textSecondary }]}>
-                      Egész csarnok (részpályák: {relation.childCourts.map((c) => c.name).join(', ')})
-                    </Text>
-                  </View>
-                ) : null}
+              <IOSGroupedCard>
+                {slots.map((slot, index) => {
+                  const isBookable = slot.kind === 'free' && !slot.isPast;
 
-                {/* Compact dot legend */}
-                <View style={styles.legendRow}>
-                  <LegendDot color={palette.freeDot} label="Szabad" textColor={palette.textSecondary} />
-                  <LegendDot color={palette.ownDot} label="Saját" textColor={palette.textSecondary} />
-                  <LegendDot color={palette.bookedDot} label="Foglalt" textColor={palette.textSecondary} />
-                  <LegendDot color={palette.conflictDot} label="Ütköző" textColor={palette.textSecondary} />
-                  <LegendDot color={palette.closedDot} label="Lezárva" textColor={palette.textSecondary} />
-                </View>
-              </IOSGroupedCard>
+                  let dotColor: string = palette.freeDot;
+                  let fg: string = palette.freeText;
+                  let statusLabel = 'Szabad';
 
-              <View style={styles.slotsHeaderWrap}>
-                <IOSSectionHeader
-                  title="Órás idősávok"
-                  rightLabel={`${slots.filter((s) => s.kind === 'free' && !s.isPast).length} szabad`}
-                />
-                <IOSGroupedCard>
-                  {slots.map((slot, index) => {
-                    const isBookable = slot.kind === 'free' && !slot.isPast;
+                  if (slot.kind === 'own_booking') {
+                    dotColor = palette.ownDot;
+                    fg = palette.ownText;
+                    statusLabel = 'Saját foglalás';
+                  } else if (slot.kind === 'booked') {
+                    dotColor = palette.bookedDot;
+                    fg = palette.bookedText;
+                    statusLabel = 'Foglalt';
+                  } else if (slot.kind === 'conflict_parent') {
+                    dotColor = palette.conflictDot;
+                    fg = palette.conflictText;
+                    statusLabel = `Egész terem foglalt (${slot.conflictCourtName ?? 'Főterem'})`;
+                  } else if (slot.kind === 'conflict_child') {
+                    dotColor = palette.conflictDot;
+                    fg = palette.conflictText;
+                    statusLabel = `Részpálya foglalt (${slot.conflictCourtName ?? 'Részpálya'})`;
+                  } else if (slot.kind === 'closed') {
+                    dotColor = palette.closedDot;
+                    fg = palette.closedText;
+                    statusLabel = `Lezárva: ${slot.closure?.reason ?? 'Karbantartás'}`;
+                  } else if (slot.isPast) {
+                    dotColor = palette.surfaceMuted;
+                    fg = palette.textMuted;
+                    statusLabel = 'Elmúlt időpont';
+                  }
 
-                    let dotColor: string = palette.freeDot;
-                    let iconBg: string = palette.freeBg;
-                    let fg: string = palette.freeText;
-                    let statusLabel = 'Szabad';
-                    let icon: keyof typeof Ionicons.glyphMap = 'checkmark-circle';
+                  return (
+                    <React.Fragment key={slot.hour}>
+                      {index > 0 ? <IOSSeparator inset={Space.lg} /> : null}
+                      <Pressable
+                        disabled={!isBookable}
+                        onPress={() => setModalHour(slot.hour)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${formatHourRange(slot.hour)}, ${statusLabel}`}
+                        style={({ pressed }) => [
+                          styles.slotRow,
+                          {
+                            opacity:
+                              slot.isPast && slot.kind === 'free'
+                                ? 0.5
+                                : pressed && isBookable
+                                  ? 0.7
+                                  : 1,
+                          },
+                        ]}>
+                        <View style={styles.slotTimeCol}>
+                          <Text style={[styles.slotHour, IOSType.tabular, { color: palette.text }]}>
+                            {pad2(slot.hour)}:00
+                          </Text>
+                          <Text style={[styles.slotHourEnd, IOSType.tabular, { color: palette.textMuted }]}>
+                            –{pad2(slot.hour + 1)}:00
+                          </Text>
+                        </View>
 
-                    if (slot.kind === 'own_booking') {
-                      dotColor = palette.ownDot;
-                      iconBg = palette.ownBg;
-                      fg = palette.ownText;
-                      statusLabel = 'Saját foglalás';
-                      icon = 'person-circle';
-                    } else if (slot.kind === 'booked') {
-                      dotColor = palette.bookedDot;
-                      iconBg = palette.bookedBg;
-                      fg = palette.bookedText;
-                      statusLabel = 'Foglalt';
-                      icon = 'close-circle';
-                    } else if (slot.kind === 'conflict_parent') {
-                      dotColor = palette.conflictDot;
-                      iconBg = palette.conflictBg;
-                      fg = palette.conflictText;
-                      statusLabel = `Egész terem foglalt (${slot.conflictCourtName ?? 'Főterem'})`;
-                      icon = 'git-branch';
-                    } else if (slot.kind === 'conflict_child') {
-                      dotColor = palette.conflictDot;
-                      iconBg = palette.conflictBg;
-                      fg = palette.conflictText;
-                      statusLabel = `Részpálya foglalt (${slot.conflictCourtName ?? 'Részpálya'})`;
-                      icon = 'git-branch';
-                    } else if (slot.kind === 'closed') {
-                      dotColor = palette.closedDot;
-                      iconBg = palette.closedBg;
-                      fg = palette.closedText;
-                      statusLabel = `Lezárva: ${slot.closure?.reason ?? 'Karbantartás'}`;
-                      icon = 'lock-closed';
-                    } else if (slot.isPast) {
-                      dotColor = palette.surfaceMuted;
-                      iconBg = palette.surfaceSubtle;
-                      fg = palette.textMuted;
-                      statusLabel = 'Elmúlt időpont';
-                      icon = 'time-outline';
-                    }
-
-                    return (
-                      <React.Fragment key={slot.hour}>
-                        {index > 0 ? <IOSSeparator inset={Space.lg} /> : null}
-                        <Pressable
-                          disabled={!isBookable}
-                          onPress={() => setModalHour(slot.hour)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${formatHourRange(slot.hour)}, ${statusLabel}`}
-                          style={({ pressed }) => [
-                            styles.slotRow,
-                            {
-                              opacity:
-                                slot.isPast && slot.kind === 'free'
-                                  ? 0.55
-                                  : pressed && isBookable
-                                    ? 0.7
-                                    : 1,
-                            },
-                          ]}>
-                          <View style={[styles.slotBar, { backgroundColor: dotColor }]} />
-                          <View style={[styles.slotIconCircle, { backgroundColor: iconBg }]}>
-                            <Ionicons name={icon} size={16} color={fg} />
-                          </View>
-
-                          <View style={styles.slotCenter}>
-                            <Text
-                              style={[
-                                styles.slotTime,
-                                IOSType.tabular,
-                                {
-                                  color: slot.isPast && slot.kind === 'free' ? palette.textMuted : palette.text,
-                                },
-                              ]}>
-                              {formatHourRange(slot.hour)}
-                            </Text>
+                        <View style={styles.slotCenter}>
+                          <View style={styles.slotStatusRow}>
+                            <View style={[styles.slotDot, { backgroundColor: dotColor }]} />
                             <Text style={[styles.slotStatus, { color: fg }]} numberOfLines={1}>
                               {statusLabel}
                             </Text>
                           </View>
-
                           {isBookable ? (
-                            <View style={styles.slotRight}>
-                              <Text style={[styles.slotPrice, IOSType.tabular, { color: palette.text }]}>
-                                {formatCurrency(activeCourt.hourlyRate)}
-                              </Text>
-                              <View style={[styles.bookChip, { backgroundColor: palette.primarySoft }]}>
-                                <Text style={[styles.bookChipText, { color: palette.primaryText }]}>
-                                  Foglalás
-                                </Text>
-                              </View>
-                              <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
-                            </View>
+                            <Text style={[styles.slotPrice, IOSType.tabular, { color: palette.textMuted }]}>
+                              {formatCurrency(activeCourt.hourlyRate)}
+                            </Text>
                           ) : null}
-                        </Pressable>
-                      </React.Fragment>
-                    );
-                  })}
-                </IOSGroupedCard>
-              </View>
+                        </View>
+
+                        {isBookable ? (
+                          <View style={[styles.bookPill, { backgroundColor: palette.primary }]}>
+                            <Text style={[styles.bookPillText, { color: palette.onPrimary }]}>
+                              Foglalás
+                            </Text>
+                            <Ionicons name="arrow-forward" size={14} color={palette.onPrimary} />
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    </React.Fragment>
+                  );
+                })}
+              </IOSGroupedCard>
             </View>
           ) : null}
         </View>
@@ -497,168 +520,168 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: Space.lg,
-    paddingBottom: Space.xxl,
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.sm,
+    paddingBottom: FLOATING_TAB_BAR_SPACE,
   },
   container: {
     maxWidth: 920,
     width: '100%',
     alignSelf: 'center',
-    gap: Space.lg,
+    gap: Space.xl,
   },
   pageHeader: {
-    gap: 2,
+    gap: Space.sm,
   },
   section: {
-    gap: Space.sm,
+    gap: Space.md,
   },
   hScroll: {
     gap: Space.sm,
     paddingVertical: 4,
   },
-  filterChip: {
-    minHeight: 36,
-    paddingHorizontal: Space.md,
-    borderRadius: Radius.full,
-    justifyContent: 'center',
+  dayScroll: {
+    gap: Space.sm,
+    paddingVertical: 4,
+  },
+  dayCapsule: {
+    width: 58,
+    paddingTop: 12,
+    paddingBottom: 6,
+    borderRadius: 29,
     alignItems: 'center',
-  },
-  filterChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  courtCard: {
-    width: 224,
-    padding: Space.md,
-    borderRadius: Radius.lg,
     gap: 8,
   },
-  courtCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Space.xs,
+  dayLabel: {
+    fontSize: 13,
+    fontWeight: '500',
   },
-  courtIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: Radius.sm,
+  dayCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  courtRateRow: {
+  dayNum: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  courtRate: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  courtName: {
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 20,
-    letterSpacing: -0.2,
-  },
-  courtMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Space.xs,
-  },
-  courtMeta: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  divBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    minHeight: 40,
+    paddingHorizontal: Space.lg,
     borderRadius: Radius.full,
   },
-  divBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  dateStripCard: {
-    paddingVertical: Space.sm,
-  },
-  dateScroll: {
-    paddingHorizontal: Space.sm,
-    gap: 4,
-  },
-  dateItem: {
-    width: 56,
-    paddingVertical: 4,
-    alignItems: 'center',
-    gap: 4,
-  },
-  dateDay: {
-    fontSize: 11,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  dateCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dateNum: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  dateMonth: {
-    fontSize: 11,
+  filterChipText: {
+    fontSize: 14,
     fontWeight: '500',
   },
-  summaryCard: {
-    padding: Space.lg,
+  featured: {
+    padding: Space.xl,
+    gap: Space.md,
+  },
+  featuredTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: Space.sm,
   },
-  summaryTop: {
+  featuredOverline: {
+    fontSize: 16,
+    fontWeight: '500',
+    letterSpacing: -0.2,
+  },
+  featuredTitle: {
+    fontSize: 28,
+    lineHeight: 33,
+    fontWeight: '500',
+    letterSpacing: -0.8,
+    marginTop: Space.xs,
+  },
+  chipRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: Space.sm,
   },
-  summaryTitleWrap: {
-    flex: 1,
-    minWidth: 200,
-    gap: 2,
+  featuredHint: {
+    fontSize: 13,
+    lineHeight: 18,
   },
-  cashPill: {
+  featuredActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    gap: Space.sm,
+    marginTop: Space.sm,
+  },
+  knobPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.md,
+    height: 56,
+    padding: 6,
+    paddingRight: Space.lg,
     borderRadius: Radius.full,
   },
-  cashPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  relationRow: {
-    flexDirection: 'row',
+  knob: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: Radius.sm,
+    justifyContent: 'center',
   },
-  relationHint: {
-    fontSize: 12,
+  knobLabel: {
+    fontSize: 15,
     fontWeight: '500',
+    flexShrink: 1,
+  },
+  nextPill: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  tileOuter: {
+    borderRadius: Radius.lg + 3,
+    borderWidth: 2,
+    padding: 1,
+  },
+  tile: {
+    width: 196,
+    height: 150,
+    padding: Space.md,
+    borderRadius: Radius.lg,
+    justifyContent: 'space-between',
+  },
+  tileChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  tileBottom: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: Space.xs,
+  },
+  tileName: {
     flex: 1,
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '600',
+    letterSpacing: -0.3,
   },
   legendRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Space.md,
-    paddingTop: 4,
+    paddingHorizontal: 2,
   },
   legendItem: {
     flexDirection: 'row',
@@ -674,58 +697,58 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
   },
-  slotsHeaderWrap: {
-    marginTop: Space.xs,
-  },
   slotRow: {
-    minHeight: 62,
+    minHeight: 66,
     paddingHorizontal: Space.lg,
-    paddingVertical: 11,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.md,
   },
-  slotBar: {
-    width: 4,
-    height: 34,
-    borderRadius: 2,
+  slotTimeCol: {
+    width: 64,
   },
-  slotIconCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
+  slotHour: {
+    fontSize: 19,
+    fontWeight: '600',
+    letterSpacing: -0.5,
+  },
+  slotHourEnd: {
+    fontSize: 12,
+    fontWeight: '400',
   },
   slotCenter: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
-  slotTime: {
-    fontSize: 16,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-  },
-  slotStatus: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  slotRight: {
+  slotStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.sm,
+    gap: 6,
+  },
+  slotDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  slotStatus: {
+    fontSize: 14,
+    fontWeight: '500',
+    flexShrink: 1,
   },
   slotPrice: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 12,
   },
-  bookChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  bookPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 38,
     borderRadius: Radius.full,
   },
-  bookChipText: {
-    fontSize: 12,
+  bookPillText: {
+    fontSize: 13,
     fontWeight: '600',
   },
   emptyBox: {

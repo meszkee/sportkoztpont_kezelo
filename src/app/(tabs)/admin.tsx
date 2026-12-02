@@ -19,9 +19,10 @@ import {
   IOSGroupedCard,
   IOSSectionHeader,
   IOSSeparator,
+  SplitTitle,
 } from '@/components/ios/IOSPrimitives';
 import { SportIcon } from '@/components/SportIcon';
-import { IOSType, Radius, Space, SPORT_META } from '@/constants/designSystem';
+import { FLOATING_TAB_BAR_SPACE, IOSType, Radius, Space, SPORT_META } from '@/constants/designSystem';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Court } from '@/types/domain';
 import { formatCurrency, getRelatedCourtIds } from '@/utils/bookingRules';
@@ -128,7 +129,7 @@ export default function ManagerAdminScreen() {
       <View style={styles.container}>
         <View style={styles.topRow}>
           <View style={styles.titleWrap}>
-            <Text style={[IOSType.largeTitle, { color: palette.text }]}>Pályák</Text>
+            <SplitTitle size={32} parts={['Pályák ', { bold: 'kezelése' }]} />
             <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
               Pályák, árak, lezárások és osztható termek kezelése
             </Text>
@@ -374,7 +375,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Space.lg,
-    paddingBottom: Space.xxl,
+    paddingBottom: FLOATING_TAB_BAR_SPACE,
   },
   container: {
     maxWidth: 920,
