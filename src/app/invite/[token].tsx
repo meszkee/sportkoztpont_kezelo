@@ -25,8 +25,10 @@ import { NightBackground } from '@/components/night/NightBackground';
 import { PalyaLogo } from '@/components/night/PalyaLogo';
 import { SportIcon } from '@/components/SportIcon';
 import {
+  Fonts,
   getHeroScrimStyle,
   getWebBlurStyle,
+  Glow,
   IOSType,
   Radius,
   Space,
@@ -35,7 +37,8 @@ import {
 import { SPORT_IMAGES } from '@/constants/sportMedia';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { BookingInviteDetails } from '@/types/domain';
-import { formatCurrency, formatHourRange } from '@/utils/bookingRules';
+import { formatCurrency } from '@/utils/bookingRules';
+import { formatDayLabel, pad2 } from '@/utils/dateLabels';
 import { buildInviteShareUrl, copyTextToClipboard } from '@/utils/locationService';
 
 export default function InviteDetailScreen() {
@@ -198,7 +201,11 @@ export default function InviteDetailScreen() {
           <View style={{ paddingBottom: 2 }}>
             <PalyaLogo size={24} />
           </View>
-          <IOSGroupedCard style={styles.heroCard}>
+          <Text style={[styles.eyebrow, { color: palette.textMuted }]}>
+            {details.organizerName} meghívott egy játékra
+          </Text>
+
+          <View style={[styles.heroCard, { borderColor: palette.glassBorder }]}>
             <View style={styles.heroBanner}>
               <Image
                 source={SPORT_IMAGES[details.sport]}
@@ -207,59 +214,57 @@ export default function InviteDetailScreen() {
               />
               <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
               <View style={styles.heroTop}>
-                <View
-                  style={[
-                    styles.sportPill,
-                    { backgroundColor: palette.darkGlassBg, borderColor: palette.darkGlassBorder },
-                    getWebBlurStyle(12),
-                  ]}>
-                  <SportIcon sport={details.sport} size={13} color={palette.accent} />
-                  <Text style={styles.sportText}>{SPORT_META[details.sport].label}</Text>
+                <View style={[styles.glassChip, getWebBlurStyle(12)]}>
+                  <SportIcon sport={details.sport} size={13} color="#FFFFFF" />
+                  <Text style={styles.glassChipText}>{SPORT_META[details.sport].label}</Text>
                 </View>
-                <View
-                  style={[
-                    styles.statusPill,
-                    { backgroundColor: details.isExpired ? palette.danger : palette.accent },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.statusPillText,
-                      { color: details.isExpired ? '#FFFFFF' : palette.accentText },
-                    ]}>
-                    {details.isExpired ? 'Lejárt / Inaktív' : 'Meghívó aktív'}
+                <View style={[styles.glassChip, getWebBlurStyle(12)]}>
+                  <View
+                    style={[styles.dot, { backgroundColor: details.isExpired ? '#F87171' : '#4ADE80' }]}
+                  />
+                  <Text style={styles.glassChipText}>
+                    {details.isExpired ? 'Lejárt' : 'Aktív meghívó'}
                   </Text>
                 </View>
               </View>
-              <Text style={styles.heroTitle}>{details.courtName}</Text>
+              <View style={{ gap: 2 }}>
+                <Text style={styles.heroDay}>{formatDayLabel(details.date)}</Text>
+                <View style={styles.heroTimeRow}>
+                  <Text style={styles.heroTime}>{pad2(details.hour)}:00</Text>
+                  <Text style={styles.heroTimeEnd}>–{pad2(details.hour + 1)}:00</Text>
+                </View>
+                <Text style={styles.heroTitle} numberOfLines={1}>
+                  {details.courtName}
+                </Text>
+              </View>
             </View>
 
-            <View style={styles.infoBody}>
-              <Text style={[IOSType.headline, { color: palette.text }]}>
-                {details.date} • {formatHourRange(details.hour)}
+            <View style={[styles.infoBody, { backgroundColor: palette.surfaceElevated }]}>
+              <Text style={[styles.infoLine, { color: palette.textSecondary }]}>
+                {details.centerName} · fizetés a helyszínen
               </Text>
-              <Text style={[IOSType.subhead, { color: palette.textSecondary }]}>
-                Szervező: <Text style={{ fontWeight: '700' }}>{details.organizerName}</Text> •{' '}
-                {details.centerName}
+              <Text style={[styles.infoLine, { color: palette.textSecondary }]}>
+                <Text style={{ color: palette.text, fontFamily: Fonts.semibold }}>
+                  ~{formatCurrency(perPerson)}/fő
+                </Text>{' '}
+                ({formatCurrency(details.totalPrice)}, {details.participantsCount} főre)
               </Text>
-              <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
-                Helyszíni díj: {formatCurrency(details.totalPrice)} (~{formatCurrency(perPerson)}/fő,{' '}
-                {details.participantsCount} főre tervezve)
-              </Text>
-
               <View style={styles.kpiRow}>
-                <View style={[styles.kpiChip, { backgroundColor: palette.ownBg }]}>
-                  <Text style={[styles.kpiChipText, IOSType.tabular, { color: palette.ownText }]}>
-                    Visszaigazolt: {details.goingCount} / {details.participantsCount} fő
+                <View style={styles.kpi}>
+                  <View style={[styles.dot, { backgroundColor: palette.ownDot }]} />
+                  <Text style={[styles.kpiValue, { color: palette.text }]}>
+                    {details.goingCount}/{details.participantsCount}
                   </Text>
+                  <Text style={[styles.kpiLabel, { color: palette.textMuted }]}>jön</Text>
                 </View>
-                <View style={[styles.kpiChip, { backgroundColor: palette.freeBg }]}>
-                  <Text style={[styles.kpiChipText, IOSType.tabular, { color: palette.freeText }]}>
-                    Megérkezett: {details.checkedInCount} fő
-                  </Text>
+                <View style={styles.kpi}>
+                  <View style={[styles.dot, { backgroundColor: palette.freeDot }]} />
+                  <Text style={[styles.kpiValue, { color: palette.text }]}>{details.checkedInCount}</Text>
+                  <Text style={[styles.kpiLabel, { color: palette.textMuted }]}>már ott van</Text>
                 </View>
               </View>
             </View>
-          </IOSGroupedCard>
+          </View>
 
           {details.isExpired ? (
             <IOSBanner
@@ -268,17 +273,13 @@ export default function InviteDetailScreen() {
             />
           ) : (
             <IOSGroupedCard style={styles.rsvpCard}>
-              <Text style={[IOSType.headline, { color: palette.text }]}>
-                {currentUser
-                  ? `Visszajelzés (${currentUser.name})`
-                  : 'Vendég visszajelzés (fiók nélkül)'}
+              <Text style={[styles.cardTitle, { color: palette.text }]}>
+                {currentUser ? 'Ott leszel?' : 'Ott leszel? Fiók nem kell hozzá.'}
               </Text>
 
               {!currentUser ? (
                 <View style={styles.fieldGroup}>
-                  <Text style={[styles.label, { color: palette.textSecondary }]}>
-                    Teljes neved / Beceneved
-                  </Text>
+                  <Text style={[styles.label, { color: palette.textSecondary }]}>A neved</Text>
                   <TextInput
                     value={guestName}
                     onChangeText={setGuestName}
@@ -317,7 +318,7 @@ export default function InviteDetailScreen() {
 
               {details.canCheckInWindow ? (
                 <IOSButton
-                  label="Megérkeztem (GPS check-in)"
+                  label="Megérkeztem"
                   icon="navigate"
                   variant="accent"
                   fullWidth
@@ -330,59 +331,44 @@ export default function InviteDetailScreen() {
                   }}
                 />
               ) : (
-                <Text style={[IOSType.caption, { color: palette.textMuted }]}>
-                  A „Megérkeztem” gomb a mérkőzés kezdése előtt 15 perccel aktiválódik.
+                <Text style={[styles.hint, { color: palette.textMuted }]}>
+                  A „Megérkeztem” gomb kezdés előtt 15 perccel nyílik.
                 </Text>
               )}
             </IOSGroupedCard>
           )}
 
           <View>
-            <IOSSectionHeader title="Résztvevői lista (élő)" />
+            <IOSSectionHeader title="Ki jön" />
             <IOSGroupedCard style={styles.listCard}>
               {details.participants.length === 0 ? (
-                <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
+                <Text style={[styles.hint, { color: palette.textMuted, textAlign: 'left' }]}>
                   Még senki nem válaszolt a meghívóra.
                 </Text>
               ) : (
-                details.participants.map((p) => {
+                details.participants.map((p, i) => {
                   const arrived = Boolean(p.checkedInAt);
                   const declined = !arrived && p.rsvpStatus === 'not_going';
+                  const dotColor = arrived ? palette.freeDot : declined ? palette.bookedDot : palette.ownDot;
                   return (
-                    <View key={p.id} style={styles.partRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[IOSType.callout, { color: palette.text, fontWeight: '600' }]}>
-                          {p.displayName}
-                          {p.isOrganizer ? ' (szervező)' : !p.isRegisteredUser ? ' (vendég)' : ''}
+                    <View
+                      key={p.id}
+                      style={[
+                        styles.partRow,
+                        i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.separator },
+                      ]}>
+                      <Text
+                        style={[styles.partName, { color: declined ? palette.textMuted : palette.text }]}
+                        numberOfLines={1}>
+                        {p.displayName}
+                        <Text style={{ color: palette.textMuted }}>
+                          {p.isOrganizer ? ' · szervező' : ''}
                         </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.partBadge,
-                          {
-                            backgroundColor: arrived
-                              ? palette.freeBg
-                              : declined
-                                ? palette.bookedBg
-                                : palette.ownBg,
-                          },
-                        ]}>
-                        <Text
-                          style={[
-                            styles.partBadgeText,
-                            {
-                              color: arrived
-                                ? palette.freeText
-                                : declined
-                                  ? palette.bookedText
-                                  : palette.ownText,
-                            },
-                          ]}>
-                          {arrived
-                            ? 'Megérkezett'
-                            : declined
-                              ? 'Nem jön'
-                              : 'Visszaigazolt'}
+                      </Text>
+                      <View style={styles.partStatus}>
+                        <View style={[styles.dot, { backgroundColor: dotColor }]} />
+                        <Text style={[styles.partStatusText, { color: palette.textMuted }]}>
+                          {arrived ? 'Ott van' : declined ? 'Nem jön' : 'Jön'}
                         </Text>
                       </View>
                     </View>
@@ -394,7 +380,7 @@ export default function InviteDetailScreen() {
 
           <View style={styles.footerActions}>
             <IOSButton
-              label={copied ? 'Vágólapra másolva ✓' : 'Meghívó link másolása'}
+              label={copied ? 'Másolva' : 'Link másolása'}
               icon={copied ? 'checkmark-outline' : 'copy-outline'}
               variant={copied ? 'primary' : 'secondary'}
               style={{ flex: 1 }}
@@ -410,7 +396,7 @@ export default function InviteDetailScreen() {
               }}
             />
             <IOSButton
-              label={currentUser ? 'Vissza a Foglalásaimhoz' : 'Bejelentkezés'}
+              label={currentUser ? 'Foglalásaim' : 'Bejelentkezés'}
               variant="secondary"
               style={{ flex: 1 }}
               onPress={() => router.replace(currentUser ? '/(tabs)/bookings' : '/(auth)/login')}
@@ -438,13 +424,9 @@ export default function InviteDetailScreen() {
           <View
             style={[
               styles.toastCard,
-              {
-                backgroundColor: palette.heroBg,
-                borderColor: palette.accent,
-              },
               getWebBlurStyle(18),
             ]}>
-            <Ionicons name="checkmark-circle" size={20} color={palette.accent} />
+            <Ionicons name="checkmark-circle" size={20} color={Glow.icon} />
             <Text style={styles.toastText} numberOfLines={2}>
               {feedback}
             </Text>
@@ -491,12 +473,19 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: Space.md,
   },
+  eyebrow: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    marginTop: Space.sm,
+  },
   heroCard: {
+    borderRadius: Radius.xl,
+    borderWidth: 1,
     overflow: 'hidden',
   },
   heroBanner: {
-    height: 112,
-    padding: Space.md,
+    height: 250,
+    padding: Space.lg,
     justifyContent: 'space-between',
   },
   heroTop: {
@@ -504,69 +493,71 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  sportPill: {
+  glassChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: Radius.full,
+    backgroundColor: 'rgba(7, 11, 20, 0.55)',
     borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
-  sportText: {
+  glassChipText: { fontFamily: Fonts.medium, fontSize: 12, color: '#FFFFFF' },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  heroDay: { fontFamily: Fonts.medium, fontSize: 13, color: 'rgba(238, 242, 255, 0.8)' },
+  heroTimeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  heroTime: {
+    fontFamily: Fonts.serif,
+    fontSize: 68,
+    lineHeight: 70,
     color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
+    letterSpacing: -1.5,
   },
-  statusPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.full,
-  },
-  statusPillText: {
-    fontSize: 11,
-    fontWeight: '800',
+  heroTimeEnd: {
+    fontFamily: Fonts.regular,
+    fontSize: 15,
+    color: 'rgba(238, 242, 255, 0.7)',
+    marginBottom: 11,
   },
   heroTitle: {
+    fontFamily: Fonts.semibold,
     color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
+    fontSize: 18,
   },
   infoBody: {
-    padding: Space.md,
-    gap: 6,
+    padding: Space.lg,
+    gap: 4,
   },
+  infoLine: { fontFamily: Fonts.regular, fontSize: 14 },
   kpiRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
+    gap: Space.lg,
+    marginTop: 8,
   },
-  kpiChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.full,
-  },
-  kpiChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  kpi: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  kpiValue: { fontFamily: Fonts.semibold, fontSize: 14, fontVariant: ['tabular-nums'] },
+  kpiLabel: { fontFamily: Fonts.regular, fontSize: 14 },
   rsvpCard: {
-    padding: Space.md,
-    gap: Space.sm,
+    padding: Space.lg,
+    gap: Space.md,
   },
+  cardTitle: { fontFamily: Fonts.medium, fontSize: 18 },
+  hint: { fontFamily: Fonts.regular, fontSize: 12, textAlign: 'center' },
   fieldGroup: {
     gap: 6,
   },
   label: {
+    fontFamily: Fonts.medium,
     fontSize: 13,
-    fontWeight: '700',
   },
   input: {
-    borderRadius: Radius.md,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 18,
+    fontFamily: Fonts.regular,
     fontSize: 15,
   },
   btnRow: {
@@ -574,24 +565,19 @@ const styles = StyleSheet.create({
     gap: Space.sm,
   },
   listCard: {
-    padding: Space.md,
-    gap: 10,
+    paddingHorizontal: Space.lg,
+    paddingVertical: 4,
   },
   partRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    paddingVertical: 12,
   },
-  partBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.full,
-  },
-  partBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
+  partName: { flex: 1, fontFamily: Fonts.medium, fontSize: 15 },
+  partStatus: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  partStatusText: { fontFamily: Fonts.regular, fontSize: 13 },
   footerActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -613,13 +599,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     paddingVertical: 12,
     borderRadius: Radius.lg,
-    borderWidth: 1.5,
+    borderWidth: 1,
+    borderColor: Glow.border,
+    backgroundColor: 'rgba(10, 17, 34, 0.94)',
   },
   toastText: {
     flex: 1,
     flexShrink: 1,
     color: '#FFFFFF',
+    fontFamily: Fonts.medium,
     fontSize: 13,
-    fontWeight: '700',
   },
 });

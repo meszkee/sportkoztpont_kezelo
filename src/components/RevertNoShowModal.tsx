@@ -142,7 +142,7 @@ function RevertNoShowModalBody({
                 disabled={submitting}
               />
               <IOSButton
-                label={submitting ? 'Mentés...' : 'Visszavonás és pont-jóváírás'}
+                label={submitting ? 'Mentés...' : 'Visszavonás'}
                 variant="primary"
                 style={{ flex: 1.4 }}
                 onPress={handleSubmit}

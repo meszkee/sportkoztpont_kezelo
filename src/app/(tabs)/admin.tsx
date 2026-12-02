@@ -15,7 +15,7 @@ import {
 
 import { ClosureModal } from '@/components/ClosureModal';
 import { CourtFormModal } from '@/components/CourtFormModal';
-import { AnimatedPressable, FadeSlideIn } from '@/components/glass/GlassPrimitives';
+import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import { NightBackground } from '@/components/night/NightBackground';
 import {
   IOSBanner,
@@ -24,11 +24,9 @@ import {
   IOSSectionHeader,
   IOSSeparator,
 } from '@/components/ios/IOSPrimitives';
-import { SportIcon } from '@/components/SportIcon';
 import {
-  getHeroScrimStyle,
-  getSportAccent,
-  getWebBlurStyle,
+  Fonts,
+  getGlassStyle,
   IOSType,
   Radius,
   Space,
@@ -182,69 +180,34 @@ export default function ManagerAdminScreen() {
           { paddingHorizontal: isCompact ? 12 : Space.lg },
         ]}>
         <View style={styles.container}>
-          {/* Stadium Operations Hero Card */}
-          <FadeSlideIn duration={340}>
-            <View style={[styles.opsHero, { borderColor: palette.heroBorder }]}>
-              <Image
-                source={SPORT_IMAGES.egyeb}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-              />
-              <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
+          <View style={styles.headerRow}>
+            <Text style={[styles.pageTitle, { color: palette.text }]}>Pályakezelés</Text>
+            <IOSButton
+              label="Új pálya"
+              icon="add"
+              variant="primary"
+              compact
+              onPress={() => {
+                setEditingCourt(null);
+                setCourtModalVisible(true);
+              }}
+            />
+          </View>
 
-              <View style={styles.opsTop}>
-                <View style={styles.titleWrap}>
-                  <Text style={styles.opsTitle}>Pályakezelés</Text>
-                </View>
-                <IOSButton
-                  label="Új pálya"
-                  icon="add"
-                  variant="accent"
-                  compact
-                  onPress={() => {
-                    setEditingCourt(null);
-                    setCourtModalVisible(true);
-                  }}
-                />
-              </View>
-
-              <View style={styles.opsKpiRow}>
-                <View
-                  style={[
-                    styles.opsKpiGlass,
-                    { backgroundColor: palette.darkGlassBg, borderColor: palette.darkGlassBorder },
-                    getWebBlurStyle(14),
-                  ]}>
-                  <Text style={styles.opsKpiLabel} numberOfLines={1}>
-                    Pályák
-                  </Text>
-                  <Text style={[styles.opsKpiVal, IOSType.tabular]}>{state.courts.length}</Text>
-                </View>
-                <View
-                  style={[
-                    styles.opsKpiGlass,
-                    { backgroundColor: palette.darkGlassBg, borderColor: palette.darkGlassBorder },
-                    getWebBlurStyle(14),
-                  ]}>
-                  <Text style={styles.opsKpiLabel} numberOfLines={1}>
-                    Lezárás
-                  </Text>
-                  <Text style={[styles.opsKpiVal, IOSType.tabular]}>{state.closures.length}</Text>
-                </View>
-                <View
-                  style={[
-                    styles.opsKpiGlass,
-                    { backgroundColor: palette.darkGlassBg, borderColor: palette.darkGlassBorder },
-                    getWebBlurStyle(14),
-                  ]}>
-                  <Text style={styles.opsKpiLabel} numberOfLines={1}>
-                    Foglalás
-                  </Text>
-                  <Text style={[styles.opsKpiVal, IOSType.tabular, { color: palette.accent }]}>
-                    {activeBookingsCount}
+          <FadeSlideIn duration={300}>
+            <View style={styles.kpiRow}>
+              {[
+                { value: state.courts.length, label: 'pálya' },
+                { value: state.closures.length, label: 'lezárás' },
+                { value: activeBookingsCount, label: 'aktív foglalás' },
+              ].map((k) => (
+                <View key={k.label} style={[styles.kpiTile, getGlassStyle(isDark, 'regular')]}>
+                  <Text style={[styles.kpiValue, { color: palette.text }]}>{k.value}</Text>
+                  <Text style={[styles.kpiLabel, { color: palette.textMuted }]} numberOfLines={1}>
+                    {k.label}
                   </Text>
                 </View>
-              </View>
+              ))}
             </View>
           </FadeSlideIn>
 
@@ -256,102 +219,57 @@ export default function ManagerAdminScreen() {
             <IOSGroupedCard>
               {state.courts.map((court, idx) => {
                 const rel = getRelatedCourtIds(court, state.courts);
-                const sportAccent = getSportAccent(court.sport, isDark);
+                const relText = rel.parentCourt
+                  ? `Részpálya · ${rel.parentCourt.name}`
+                  : rel.childCourts.length > 0
+                    ? `Osztható: ${rel.childCourts.map((c) => c.name.replace(/^.*–\s*/, '')).join(', ')}`
+                    : null;
+                const iconBtn = (
+                  icon: keyof typeof Ionicons.glyphMap,
+                  label: string,
+                  onPress: () => void,
+                  color: string = palette.textSecondary
+                ) => (
+                  <Pressable
+                    onPress={onPress}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${court.name}: ${label}`}
+                    hitSlop={4}
+                    style={({ pressed }) => [
+                      styles.iconBtn,
+                      { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassBorder },
+                      pressed && { opacity: 0.7 },
+                    ]}>
+                    <Ionicons name={icon} size={17} color={color} />
+                  </Pressable>
+                );
                 return (
                   <React.Fragment key={court.id}>
-                    {idx > 0 ? <IOSSeparator inset={Space.lg} /> : null}
-                    <FadeSlideIn delay={Math.min(idx * 45, 220)} duration={320} distance={10}>
+                    {idx > 0 ? <IOSSeparator inset={Space.md} /> : null}
+                    <FadeSlideIn delay={Math.min(idx * 45, 220)} duration={300} distance={10}>
                       <View style={styles.courtRow}>
-                        <View style={styles.courtHeader}>
-                          <View style={styles.thumbWrap}>
-                            <Image
-                              source={SPORT_IMAGES[court.sport]}
-                              style={StyleSheet.absoluteFill}
-                              contentFit="cover"
-                            />
-                            <View style={[styles.thumbBadge, { backgroundColor: sportAccent.color }]}>
-                              <SportIcon sport={court.sport} size={11} color="#FFFFFF" />
-                            </View>
-                          </View>
-                          <View style={styles.courtInfo}>
-                            <Text style={[IOSType.headline, { color: palette.text }]}>
-                              {court.name}
+                        <Image source={SPORT_IMAGES[court.sport]} style={styles.thumb} contentFit="cover" />
+                        <View style={styles.courtInfo}>
+                          <Text style={[styles.courtName, { color: palette.text }]} numberOfLines={1}>
+                            {court.name}
+                          </Text>
+                          <Text style={[styles.courtMeta, { color: palette.textMuted }]} numberOfLines={1}>
+                            {SPORT_META[court.sport].label} · {formatCurrency(court.hourlyRate)}/óra ·{' '}
+                            {String(court.openHour).padStart(2, '0')}–{String(court.closeHour).padStart(2, '0')}
+                          </Text>
+                          {relText ? (
+                            <Text style={[styles.courtMeta, { color: palette.textMuted }]} numberOfLines={1}>
+                              {relText}
                             </Text>
-                            <View style={styles.metaChips}>
-                              <View style={[styles.metaChip, { backgroundColor: sportAccent.softBg }]}>
-                                <Text style={[styles.metaChipText, { color: sportAccent.color }]}>
-                                  {SPORT_META[court.sport].label}
-                                </Text>
-                              </View>
-                              <View style={[styles.metaChip, { backgroundColor: palette.glassBgSubtle }]}>
-                                <Text style={[styles.metaChipText, IOSType.tabular, { color: palette.text }]}>
-                                  {formatCurrency(court.hourlyRate)}/óra
-                                </Text>
-                              </View>
-                              <View style={[styles.metaChip, { backgroundColor: palette.glassBgSubtle }]}>
-                                <Text style={[styles.metaChipText, IOSType.tabular, { color: palette.textMuted }]}>
-                                  {String(court.openHour).padStart(2, '0')}:00–
-                                  {String(court.closeHour).padStart(2, '0')}:00
-                                </Text>
-                              </View>
-                            </View>
-                          </View>
+                          ) : null}
                         </View>
-
-                        {rel.parentCourt || rel.childCourts.length > 0 ? (
-                          <View style={[styles.relBadge, { backgroundColor: palette.primarySoft }]}>
-                            <Ionicons name="git-branch-outline" size={14} color={palette.primaryText} />
-                            <Text style={[styles.relText, { color: palette.primaryText }]}>
-                              {rel.parentCourt
-                                ? `Részpálya → ${rel.parentCourt.name}`
-                                : `Osztható főterem (${rel.childCourts.map((c) => c.name).join(', ')})`}
-                            </Text>
-                          </View>
-                        ) : null}
-
-                        <View style={styles.cardActions}>
-                          <IOSButton
-                            label="Szerkesztés"
-                            icon="create-outline"
-                            variant="secondary"
-                            compact
-                            style={styles.flexAction}
-                            onPress={() => {
-                              setEditingCourt(court);
-                              setCourtModalVisible(true);
-                            }}
-                          />
-                          <AnimatedPressable
-                            onPress={() => setClosingCourt(court)}
-                            accessibilityRole="button"
-                            containerStyle={styles.flexAction}
-                            style={[
-                              styles.closeCourtBtn,
-                              {
-                                backgroundColor: palette.warningSoft,
-                                borderColor: palette.closedBorder,
-                                borderWidth: 1,
-                              },
-                            ]}>
-                            <Ionicons name="lock-closed-outline" size={16} color={palette.closedText} />
-                            <Text style={[styles.closeCourtText, { color: palette.closedText }]}>
-                              Lezárás
-                            </Text>
-                          </AnimatedPressable>
-                          <Pressable
-                            onPress={() => handleDeleteCourt(court)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${court.name} törlése`}
-                            hitSlop={4}
-                            style={({ pressed }) => [
-                              styles.iconDeleteBtn,
-                              {
-                                backgroundColor: palette.dangerSoft,
-                                opacity: pressed ? 0.72 : 1,
-                              },
-                            ]}>
-                            <Ionicons name="trash-outline" size={17} color={palette.dangerText} />
-                          </Pressable>
+                        <View style={styles.iconRow}>
+                          {iconBtn('create-outline', 'szerkesztés', () => {
+                            setEditingCourt(court);
+                            setCourtModalVisible(true);
+                          })}
+                          {iconBtn('lock-closed-outline', 'lezárás', () => setClosingCourt(court))}
+                          {iconBtn('trash-outline', 'törlés', () => handleDeleteCourt(court), palette.dangerText)}
                         </View>
                       </View>
                     </FadeSlideIn>
@@ -378,15 +296,15 @@ export default function ManagerAdminScreen() {
                     <React.Fragment key={cl.id}>
                       {idx > 0 ? <IOSSeparator inset={Space.lg} /> : null}
                       <View style={styles.closureRow}>
-                        <View style={[styles.closureIcon, { backgroundColor: palette.warningSoft }]}>
-                          <Ionicons name="lock-closed" size={16} color={palette.closedText} />
+                        <View style={[styles.closureIcon, { backgroundColor: palette.glassBgSubtle }]}>
+                          <Ionicons name="lock-closed-outline" size={16} color={palette.textSecondary} />
                         </View>
                         <View style={styles.closureBody}>
-                          <Text style={[IOSType.callout, IOSType.tabular, { color: palette.text }]}>
-                            {cName} • {cl.startDate} – {cl.endDate}
+                          <Text style={[styles.courtName, { color: palette.text }]} numberOfLines={1}>
+                            {cName}
                           </Text>
-                          <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
-                            Indok: {cl.reason}
+                          <Text style={[styles.courtMeta, IOSType.tabular, { color: palette.textMuted }]}>
+                            {cl.startDate.slice(5).replace('-', '.')}. – {cl.endDate.slice(5).replace('-', '.')}. · {cl.reason}
                           </Text>
                         </View>
                         <IOSButton
@@ -486,8 +404,8 @@ export default function ManagerAdminScreen() {
             </IOSGroupedCard>
 
             <IOSButton
-              label="Központ adatok mentése"
-              icon="save-outline"
+              label="Központ adatainak mentése"
+              variant="secondary"
               fullWidth
               onPress={handleSaveCenter}
             />
@@ -495,12 +413,12 @@ export default function ManagerAdminScreen() {
 
           {/* Scoring Rules Configuration (US-14 / AGI-40) */}
           <View style={styles.centerSection}>
-            <IOSSectionHeader title="Pontrendszer szabályai (US-14)" />
+            <IOSSectionHeader title="Pontrendszer" />
             <IOSGroupedCard style={styles.settingsCard}>
               <IOSBanner
                 tone="info"
                 icon="information-circle-outline"
-                text="A módosított pontszabályok csak a mentés utáni foglalásokra és eseményekre érvényesülnek; a korábbi pontnapló-bejegyzések változatlanok maradnak."
+                text="A módosítás csak a mentés utáni eseményekre érvényes, a korábbi pontnapló nem változik."
               />
 
               <View style={styles.gpsRow}>
@@ -600,7 +518,7 @@ export default function ManagerAdminScreen() {
 
             <IOSButton
               label="Pontszabályok mentése"
-              icon="shield-checkmark-outline"
+              variant="secondary"
               fullWidth
               onPress={handleSaveScoringRules}
             />
@@ -675,139 +593,49 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  opsHero: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    overflow: 'hidden',
-    padding: Space.md,
-    gap: Space.md,
-  },
-  opsTop: {
+  headerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: Space.sm,
-    flexWrap: 'wrap',
   },
-  titleWrap: {
-    flex: 1,
-    minWidth: 180,
-    gap: 3,
+  pageTitle: {
+    fontFamily: Fonts.light,
+    fontSize: 36,
+    lineHeight: 42,
+    letterSpacing: -1,
   },
-  opsTitle: {
-    color: '#FFFFFF',
-    fontSize: 25,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  opsSubtitle: {
-    color: 'rgba(255, 255, 255, 0.80)',
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  opsKpiRow: {
+  kpiRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
   },
-  opsKpiGlass: {
+  kpiTile: {
     flex: 1,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    gap: 2,
+    borderRadius: Radius.lg,
+    paddingHorizontal: Space.md,
+    paddingVertical: Space.md,
   },
-  opsKpiLabel: {
-    color: 'rgba(255, 255, 255, 0.74)',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  opsKpiVal: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '800',
-  },
+  kpiValue: { fontFamily: Fonts.serif, fontSize: 40, lineHeight: 44 },
+  kpiLabel: { fontFamily: Fonts.regular, fontSize: 13 },
   courtRow: {
-    padding: Space.md,
-    gap: Space.md,
-  },
-  courtHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.md,
+    gap: 10,
+    padding: 10,
   },
-  thumbWrap: {
-    width: 54,
-    height: 54,
-    borderRadius: Radius.md,
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-    alignItems: 'flex-end',
-    padding: 4,
-  },
-  thumbBadge: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  thumb: { width: 44, height: 44, borderRadius: 12 },
   courtInfo: {
     flex: 1,
-    gap: 6,
+    gap: 1,
   },
-  metaChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  metaChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.full,
-  },
-  metaChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  relBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.full,
-    alignSelf: 'flex-start',
-  },
-  relText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  cardActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-  },
-  flexAction: {
-    flex: 1,
-  },
-  closeCourtBtn: {
-    minHeight: 38,
-    borderRadius: Radius.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: Space.md,
-  },
-  closeCourtText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  iconDeleteBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.sm,
+  courtName: { fontFamily: Fonts.semibold, fontSize: 15 },
+  courtMeta: { fontFamily: Fonts.regular, fontSize: 12 },
+  iconRow: { flexDirection: 'row', gap: 4 },
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -843,18 +671,19 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   fieldLabel: {
+    fontFamily: Fonts.medium,
     fontSize: 12,
-    fontWeight: '700',
-    paddingHorizontal: 2,
+    paddingHorizontal: 4,
   },
   fieldBox: {
-    borderRadius: Radius.sm,
+    borderRadius: 22,
     borderWidth: 1,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     minHeight: 44,
     justifyContent: 'center',
   },
   fieldInput: {
+    fontFamily: Fonts.regular,
     fontSize: 15,
     minHeight: 40,
   },

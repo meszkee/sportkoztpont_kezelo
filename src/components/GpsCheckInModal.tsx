@@ -124,8 +124,8 @@ function GpsCheckInModalBody({
       <View style={[styles.overlay, { backgroundColor: palette.scrim }, getWebBlurStyle(12)]}>
         <View style={[styles.sheet, getGlassStyle(isDark, 'strong')]}>
           <IOSSheetHeader
-            title="GPS Bejelentkezés"
-            subtitle={`${courtName} • ${dateKey} ${formatHourRange(hour)}`}
+            title="Megérkeztél?"
+            subtitle={`${courtName} · ${dateKey.slice(5).replace('-', '.')}. ${formatHourRange(hour)}`}
             onClose={onClose}
           />
 
@@ -137,10 +137,10 @@ function GpsCheckInModalBody({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[IOSType.headline, { color: palette.text }]}>
-                    GDPR helyadat-tájékoztató
+                    Helyadat-tájékoztató
                   </Text>
                   <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
-                    Adatvédelmi garancia (US-05)
+                    Egyszeri hozzájárulás (GDPR)
                   </Text>
                 </View>
               </View>
@@ -194,10 +194,10 @@ function GpsCheckInModalBody({
             <IOSButton
               label={
                 submitting
-                  ? 'GPS ellenőrzés folyamatban...'
+                  ? 'Helyzet ellenőrzése…'
                   : error
-                    ? 'Újrapróbálás GPS-szel'
-                    : 'Megérkeztem (GPS check-in)'
+                    ? 'Újrapróbálás'
+                    : 'Megérkeztem'
               }
               icon="navigate"
               variant="accent"
@@ -212,8 +212,8 @@ function GpsCheckInModalBody({
                   styles.demoBox,
                   { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
                 ]}>
-                <Text style={[IOSType.caption, { color: palette.textMuted, fontWeight: '700' }]}>
-                  DEMÓ MÓD • GPS SZIMULÁCIÓ (böngésző / emulátor teszthez)
+                <Text style={[IOSType.caption, { color: palette.textMuted }]}>
+                  Demó mód · GPS szimuláció böngészős teszthez
                 </Text>
                 <View style={styles.demoBtnRow}>
                   <IOSButton

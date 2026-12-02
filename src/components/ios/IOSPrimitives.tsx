@@ -13,7 +13,16 @@ import {
 } from 'react-native';
 
 import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
-import { getCardShadow, getGlassStyle, IOSType, Radius, Space } from '@/constants/designSystem';
+import {
+  Fonts,
+  getCardShadow,
+  getGlassStyle,
+  getGlowStyle,
+  Glow,
+  IOSType,
+  Radius,
+  Space,
+} from '@/constants/designSystem';
 import { useAppPalette } from '@/context/AppStoreContext';
 
 const USE_NATIVE_DRIVER = Platform.OS !== 'web';
@@ -32,8 +41,7 @@ export function IOSSectionHeader({
   return (
     <View style={styles.sectionHeaderRow}>
       <View style={styles.sectionTitleGroup}>
-        <View style={[styles.sectionPillBar, { backgroundColor: palette.primary }]} />
-        <Text style={[IOSType.sectionHeader, { color: palette.textMuted }]}>{title}</Text>
+        <Text style={[styles.sectionTitle, { color: palette.textSecondary }]}>{title}</Text>
       </View>
       {rightLabel ? (
         <View
@@ -152,7 +160,6 @@ export function IOSBanner({
         },
       ]}
       accessibilityRole="alert">
-      <View style={[styles.bannerAccentBar, { backgroundColor: toneStyle.bar }]} />
       <Ionicons name={icon ?? toneStyle.defaultIcon} size={19} color={toneStyle.fg} />
       <Text style={[styles.bannerText, { color: toneStyle.fg }]}>{text}</Text>
     </View>
@@ -267,43 +274,33 @@ export function IOSSheetHeader({
         <View style={[styles.grabber, { backgroundColor: palette.surfaceMuted }]} />
       </View>
       <View style={styles.sheetTitleRow}>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel={leftLabel}
-          style={({ pressed }) => [styles.sheetSideLeft, { opacity: pressed ? 0.6 : 1 }]}>
-          <Text style={[styles.sheetLeftLabel, { color: palette.primaryText }]}>{leftLabel}</Text>
-        </Pressable>
-
         <View style={styles.sheetCenter}>
-          <Text style={[IOSType.headline, { color: palette.text }]} numberOfLines={1}>
+          <Text style={[styles.sheetTitle, { color: palette.text }]} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
-            <Text style={[IOSType.caption, { color: palette.textMuted }]} numberOfLines={1}>
+            <Text style={[styles.sheetSubtitle, { color: palette.textMuted }]} numberOfLines={1}>
               {subtitle}
             </Text>
           ) : null}
         </View>
 
-        <View style={styles.sheetSideRight}>
-          {rightAction ?? (
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Bezárás"
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.sheetCloseCircle,
-                {
-                  backgroundColor: palette.surfaceSubtle,
-                  opacity: pressed ? 0.7 : 1,
-                },
-              ]}>
-              <Ionicons name="close" size={18} color={palette.textSecondary} />
-            </Pressable>
-          )}
-        </View>
+        {rightAction ?? null}
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={leftLabel}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.sheetCloseCircle,
+            {
+              backgroundColor: palette.glassBgSubtle,
+              borderColor: palette.glassBorder,
+              opacity: pressed ? 0.7 : 1,
+            },
+          ]}>
+          <Ionicons name="close" size={18} color={palette.textSecondary} />
+        </Pressable>
       </View>
     </View>
   );
@@ -338,9 +335,12 @@ export function IOSButton({
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
 
-  const colors = {
+  // Éjszakai csarnok: a fő gombok sötét kitöltést, kék izzó keretet és kék ikont kapnak.
+  const isGlow = isDark && (variant === 'primary' || variant === 'accent' || variant === 'dark');
+
+  const baseColors: { bg: string; fg: string; border: string } = {
     primary: { bg: palette.primary, fg: palette.onPrimary, border: 'transparent' },
     tinted: { bg: palette.primarySoft, fg: palette.primaryText, border: palette.freeBorder },
     secondary: { bg: palette.glassBgSubtle, fg: palette.text, border: palette.glassStroke },
@@ -349,9 +349,17 @@ export function IOSButton({
     accent: { bg: palette.accent, fg: palette.accentText, border: 'transparent' },
     dark: { bg: palette.heroBg, fg: palette.heroText, border: palette.heroBorder },
     glass: { bg: palette.darkGlassBg, fg: palette.heroText, border: palette.darkGlassBorder },
-  }[variant];
+  }[variant] ?? { bg: palette.glassBgSubtle, fg: palette.text, border: palette.glassStroke };
+
+  const colors = isGlow
+    ? { bg: Glow.fill, fg: '#FFFFFF', border: Glow.border }
+    : isDark && variant === 'warning'
+      ? { bg: palette.warningSoft, fg: palette.closedText, border: palette.closedBorder }
+      : baseColors;
+  const iconColor = isGlow ? Glow.icon : colors.fg;
 
   const isDisabled = disabled || loading;
+  const mutedPrimary = isDisabled && variant === 'primary' && !isGlow;
 
   return (
     <AnimatedPressable
@@ -366,34 +374,30 @@ export function IOSButton({
         styles.buttonBase,
         compact ? styles.buttonCompact : styles.buttonRegular,
         fullWidth && styles.buttonFull,
+        isGlow && !compact && !isDisabled ? getGlowStyle() : null,
         {
-          backgroundColor: isDisabled && variant === 'primary' ? palette.surfaceMuted : colors.bg,
+          backgroundColor: mutedPrimary ? palette.surfaceMuted : colors.bg,
           borderColor: colors.border,
           borderWidth: colors.border !== 'transparent' ? 1 : 0,
           opacity: isDisabled ? 0.55 : pressed ? 0.88 : 1,
         },
       ]}>
       {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={isDisabled && variant === 'primary' ? palette.textMuted : colors.fg}
-        />
+        <ActivityIndicator size="small" color={mutedPrimary ? palette.textMuted : colors.fg} />
       ) : (
         <>
           {icon ? (
             <Ionicons
               name={icon}
               size={compact ? 16 : 18}
-              color={isDisabled && variant === 'primary' ? palette.textMuted : colors.fg}
+              color={mutedPrimary ? palette.textMuted : iconColor}
             />
           ) : null}
           <Text
             numberOfLines={1}
             style={[
               compact ? styles.buttonTextCompact : styles.buttonTextRegular,
-              {
-                color: isDisabled && variant === 'primary' ? palette.textMuted : colors.fg,
-              },
+              { color: mutedPrimary ? palette.textMuted : colors.fg },
             ]}>
             {label}
           </Text>
@@ -416,10 +420,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  sectionPillBar: {
-    width: 6,
-    height: 14,
-    borderRadius: 3,
+  sectionTitle: {
+    fontFamily: Fonts.semibold,
+    fontSize: 13,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
   },
   rightPill: {
     paddingHorizontal: 10,
@@ -457,16 +462,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
-  bannerAccentBar: {
-    width: 3,
-    alignSelf: 'stretch',
-    borderRadius: 2,
-  },
   bannerText: {
     flex: 1,
+    fontFamily: Fonts.medium,
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: '600',
   },
   segmentedTrack: {
     flexDirection: 'row',
@@ -516,32 +516,25 @@ const styles = StyleSheet.create({
     minHeight: 44,
     gap: Space.sm,
   },
-  sheetSideLeft: {
-    minWidth: 68,
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
-  sheetLeftLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
   sheetCenter: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'center',
-    gap: 1,
+    gap: 2,
   },
-  sheetSideRight: {
-    minWidth: 68,
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'flex-end',
+  sheetTitle: {
+    fontFamily: Fonts.medium,
+    fontSize: 20,
+    letterSpacing: -0.3,
+  },
+  sheetSubtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
   },
   sheetCloseCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -549,28 +542,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    borderRadius: Radius.md,
+    gap: 8,
+    borderRadius: Radius.full,
   },
   buttonRegular: {
-    minHeight: 48,
-    paddingHorizontal: Space.lg,
+    minHeight: 52,
+    paddingHorizontal: Space.xl,
   },
   buttonCompact: {
-    minHeight: 38,
-    paddingHorizontal: Space.md,
-    borderRadius: Radius.sm,
+    minHeight: 40,
+    paddingHorizontal: Space.lg,
   },
   buttonFull: {
     width: '100%',
   },
   buttonTextRegular: {
+    fontFamily: Fonts.medium,
     fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    letterSpacing: 0.1,
   },
   buttonTextCompact: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: Fonts.medium,
+    fontSize: 14,
   },
 });
