@@ -17,6 +17,7 @@ import {
 
 import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import { GpsCheckInModal } from '@/components/GpsCheckInModal';
+import { NightBackground } from '@/components/night/NightBackground';
 import {
   IOSBanner,
   IOSButton,
@@ -572,7 +573,8 @@ export default function BookingsScreen() {
   const visibleList = segment === 'active' ? activePlayerBookings : historyPlayerBookings;
 
   return (
-    <View style={[styles.screen, !isDark && { backgroundColor: palette.canvas }]}>
+    <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
+      {isDark ? <NightBackground /> : null}
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,

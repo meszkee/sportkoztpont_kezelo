@@ -4,11 +4,10 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppHeader } from '@/components/AppHeader';
 import { FloatingTabBar } from '@/components/night/FloatingTabBar';
-import { NightBackground } from '@/components/night/NightBackground';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 
 export default function TabsLayout() {
-  const { palette, isDark } = useAppPalette();
+  const { palette } = useAppPalette();
   const { currentUser } = useAppStore();
   const isPlayer = currentUser?.role === 'player';
   const isManager = currentUser?.role === 'manager';
@@ -20,13 +19,12 @@ export default function TabsLayout() {
 
   return (
     <View style={[styles.root, { backgroundColor: palette.canvas }]}>
-      {isDark ? <NightBackground /> : null}
       <AppHeader />
       <Tabs
         tabBar={(props) => <FloatingTabBar {...props} hidden={hiddenTabs} />}
         screenOptions={{
           headerShown: false,
-          sceneStyle: { backgroundColor: 'transparent' },
+          sceneStyle: { backgroundColor: palette.canvas },
         }}>
         <Tabs.Screen
           name="index"

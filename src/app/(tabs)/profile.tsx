@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
+import { NightBackground } from '@/components/night/NightBackground';
 import { PointsMatrix } from '@/components/night/PointsMatrix';
 import {
   IOSBanner,
@@ -67,7 +68,8 @@ export default function ProfileScreen() {
     .toUpperCase();
 
   return (
-    <View style={[styles.screen, !isDark && { backgroundColor: palette.canvas }]}>
+    <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
+      {isDark ? <NightBackground /> : null}
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,

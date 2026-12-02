@@ -15,6 +15,7 @@ import {
 
 import { BookingModal } from '@/components/BookingModal';
 import { CourtBrowser } from '@/components/night/CourtBrowser';
+import { NightBackground } from '@/components/night/NightBackground';
 import { CourtCalendarGrid, CourtWeekMatrix } from '@/components/DirectCalendarView';
 import {
   AnimatedPressable,
@@ -278,7 +279,8 @@ export default function CalendarBookingScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
+      {isDark ? <NightBackground /> : null}
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.scrollContent, { paddingHorizontal: horizontalPad }]}>

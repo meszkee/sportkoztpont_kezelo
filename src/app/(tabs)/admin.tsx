@@ -16,6 +16,7 @@ import {
 import { ClosureModal } from '@/components/ClosureModal';
 import { CourtFormModal } from '@/components/CourtFormModal';
 import { AnimatedPressable, FadeSlideIn } from '@/components/glass/GlassPrimitives';
+import { NightBackground } from '@/components/night/NightBackground';
 import {
   IOSBanner,
   IOSButton,
@@ -173,7 +174,8 @@ export default function ManagerAdminScreen() {
   };
 
   return (
-    <View style={[styles.screen, !isDark && { backgroundColor: palette.canvas }]}>
+    <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
+      {isDark ? <NightBackground /> : null}
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
