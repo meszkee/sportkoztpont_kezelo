@@ -1,26 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
   Text,
-  TextStyle,
   View,
   ViewStyle,
 } from 'react-native';
 
-import {
-  getCardShadow,
-  getFloatingShadow,
-  getWebBlurStyle,
-  IOSType,
-  Radius,
-  Space,
-} from '@/constants/designSystem';
+import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
+import { getCardShadow, getGlassStyle, IOSType, Radius, Space } from '@/constants/designSystem';
 import { useAppPalette } from '@/context/AppStoreContext';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export function IOSSectionHeader({
   title,
@@ -35,11 +31,20 @@ export function IOSSectionHeader({
 
   return (
     <View style={styles.sectionHeaderRow}>
-      <Text style={[IOSType.sectionHeader, { color: palette.text }]}>{title}</Text>
+      <View style={styles.sectionTitleGroup}>
+        <View style={[styles.sectionPillBar, { backgroundColor: palette.primary }]} />
+        <Text style={[IOSType.sectionHeader, { color: palette.textMuted }]}>{title}</Text>
+      </View>
       {rightLabel ? (
-        <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
-          {rightLabel}
-        </Text>
+        <View
+          style={[
+            styles.rightPill,
+            { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
+          ]}>
+          <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textSecondary }]}>
+            {rightLabel}
+          </Text>
+        </View>
       ) : null}
       {action ? (
         <Pressable
@@ -47,205 +52,11 @@ export function IOSSectionHeader({
           hitSlop={8}
           accessibilityRole="button"
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-          <Text style={[styles.sectionActionText, { color: palette.text }]}>
+          <Text style={[styles.sectionActionText, { color: palette.primaryText }]}>
             {action.label}
           </Text>
         </Pressable>
       ) : null}
-    </View>
-  );
-}
-
-/** Editorial headline: light words + bold emphasis, e.g. "Foglald le a **következő** meccsed." */
-export function SplitTitle({
-  parts,
-  color,
-  size = 34,
-  style,
-}: {
-  parts: Array<string | { bold: string }>;
-  color?: string;
-  size?: number;
-  style?: StyleProp<TextStyle>;
-}) {
-  const { palette } = useAppPalette();
-  return (
-    <Text
-      accessibilityRole="header"
-      style={[
-        IOSType.displayLight,
-        { color: color ?? palette.text, fontSize: size, lineHeight: Math.round(size * 1.16) },
-        style,
-      ]}>
-      {parts.map((p, i) =>
-        typeof p === 'string' ? (
-          <Text key={i}>{p}</Text>
-        ) : (
-          <Text key={i} style={IOSType.displayBold}>
-            {p.bold}
-          </Text>
-        )
-      )}
-    </Text>
-  );
-}
-
-/** Dark gradient card used for the featured content (selected court, booking summary, login hero). */
-export function HeroCard({
-  children,
-  style,
-  watermark,
-}: {
-  children: React.ReactNode;
-  style?: StyleProp<ViewStyle>;
-  /** Large faded icon in the background, acts as a silhouette. */
-  watermark?: React.ReactNode;
-}) {
-  const { palette, isDark } = useAppPalette();
-  return (
-    <View style={[styles.heroWrap, getFloatingShadow(isDark), style]}>
-      <LinearGradient
-        colors={[palette.heroFrom, palette.heroTo]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      {watermark ? (
-        <View pointerEvents="none" style={styles.heroWatermark}>
-          {watermark}
-        </View>
-      ) : null}
-      {children}
-    </View>
-  );
-}
-
-/** Frosted capsule chip. `tone="hero"` is for use on top of a HeroCard. */
-export function GlassChip({
-  label,
-  icon,
-  tone = 'light',
-  uppercase = false,
-}: {
-  label: string;
-  icon?: keyof typeof Ionicons.glyphMap;
-  tone?: 'light' | 'hero';
-  uppercase?: boolean;
-}) {
-  const { palette } = useAppPalette();
-  const onHero = tone === 'hero';
-  const fg = onHero ? palette.onHero : palette.textSecondary;
-  return (
-    <View
-      style={[
-        styles.glassChip,
-        {
-          backgroundColor: onHero ? palette.heroChip : palette.surfaceElevated,
-          borderColor: onHero ? palette.heroChipBorder : palette.border,
-        },
-      ]}>
-      {icon ? <Ionicons name={icon} size={13} color={fg} /> : null}
-      <Text
-        numberOfLines={1}
-        style={[
-          uppercase ? IOSType.overline : styles.glassChipText,
-          IOSType.tabular,
-          { color: fg },
-        ]}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-/** Round icon button (search, bell, calendar…) in a frosted circle. */
-export function CircleIconButton({
-  icon,
-  onPress,
-  accessibilityLabel,
-  badge,
-  size = 44,
-  active = false,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  onPress?: () => void;
-  accessibilityLabel: string;
-  badge?: string | null;
-  size?: number;
-  active?: boolean;
-}) {
-  const { palette } = useAppPalette();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      hitSlop={4}
-      style={({ pressed }) => [
-        styles.circleBtn,
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: active ? palette.primary : palette.surfaceElevated,
-          opacity: pressed ? 0.72 : 1,
-        },
-      ]}>
-      <Ionicons
-        name={icon}
-        size={Math.round(size * 0.44)}
-        color={active ? palette.onPrimary : palette.text}
-      />
-      {badge ? (
-        <View style={[styles.circleBadge, { backgroundColor: palette.danger }]}>
-          <Text style={[styles.circleBadgeText, IOSType.tabular]}>{badge}</Text>
-        </View>
-      ) : null}
-    </Pressable>
-  );
-}
-
-/** Initials avatar. */
-export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
-  const { palette } = useAppPalette();
-  const initials = name
-    .replace(/^Dr\.\s*/i, '')
-    .split(' ')
-    .filter(Boolean)
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-  return (
-    <View
-      style={[
-        styles.avatar,
-        { width: size, height: size, borderRadius: size / 2, overflow: 'hidden' },
-      ]}>
-      <LinearGradient
-        colors={[palette.accent, palette.heroTo]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <Text style={[styles.avatarText, { fontSize: Math.round(size * 0.36) }]}>{initials}</Text>
-    </View>
-  );
-}
-
-/** Brand mark: slanted "P" in an ink tile. */
-export function BrandMark({ size = 36, inverted = false }: { size?: number; inverted?: boolean }) {
-  const { palette } = useAppPalette();
-  const bg = inverted ? palette.onHero : palette.primary;
-  const fg = inverted ? palette.heroTo : palette.onPrimary;
-  return (
-    <View
-      style={[
-        styles.brandMark,
-        { width: size, height: size, borderRadius: size * 0.3, backgroundColor: bg },
-      ]}>
-      <Text style={[styles.brandMarkText, { color: fg, fontSize: size * 0.62 }]}>P</Text>
     </View>
   );
 }
@@ -265,12 +76,13 @@ export function IOSGroupedCard({
     <View
       style={[
         styles.groupedCard,
-        {
-          backgroundColor: elevated ? palette.surfaceElevated : palette.surface,
-        },
-        getCardShadow(isDark),
+        getGlassStyle(isDark, elevated ? 'strong' : 'regular'),
         style,
       ]}>
+      <View
+        pointerEvents="none"
+        style={[styles.topSpecular, { backgroundColor: palette.glassHighlight }]}
+      />
       {children}
     </View>
   );
@@ -303,27 +115,44 @@ export function IOSBanner({
     info: {
       bg: palette.primarySoft,
       fg: palette.primaryText,
+      bar: palette.primary,
+      border: palette.freeBorder,
       defaultIcon: 'information-circle' as const,
     },
     success: {
       bg: palette.successSoft,
       fg: palette.freeText,
+      bar: palette.success,
+      border: palette.freeBorder,
       defaultIcon: 'checkmark-circle' as const,
     },
     warning: {
       bg: palette.warningSoft,
       fg: palette.closedText,
+      bar: palette.warning,
+      border: palette.closedBorder,
       defaultIcon: 'warning' as const,
     },
     danger: {
       bg: palette.dangerSoft,
       fg: palette.dangerText,
+      bar: palette.danger,
+      border: palette.conflictBorder,
       defaultIcon: 'alert-circle' as const,
     },
   }[tone];
 
   return (
-    <View style={[styles.banner, { backgroundColor: toneStyle.bg }]} accessibilityRole="alert">
+    <View
+      style={[
+        styles.banner,
+        {
+          backgroundColor: toneStyle.bg,
+          borderColor: toneStyle.border,
+        },
+      ]}
+      accessibilityRole="alert">
+      <View style={[styles.bannerAccentBar, { backgroundColor: toneStyle.bar }]} />
       <Ionicons name={icon ?? toneStyle.defaultIcon} size={19} color={toneStyle.fg} />
       <Text style={[styles.bannerText, { color: toneStyle.fg }]}>{text}</Text>
     </View>
@@ -340,11 +169,45 @@ export function IOSSegmentedControl<T extends string>({
   onChange: (next: T) => void;
 }) {
   const { palette, isDark } = useAppPalette();
+  const [trackWidth, setTrackWidth] = useState(0);
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const activeIdx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value)
+  );
+  const pillWidth = trackWidth > 8 && options.length > 0 ? (trackWidth - 8) / options.length : 0;
+
+  useEffect(() => {
+    if (pillWidth <= 0) return;
+    Animated.spring(slideAnim, {
+      toValue: activeIdx * pillWidth,
+      useNativeDriver: USE_NATIVE_DRIVER,
+      speed: 24,
+      bounciness: 6,
+    }).start();
+  }, [activeIdx, pillWidth, slideAnim]);
 
   return (
     <View
-      style={[styles.segmentedTrack, { backgroundColor: palette.surfaceElevated }]}
+      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+      style={[styles.segmentedTrack, getGlassStyle(isDark, 'subtle')]}
       accessibilityRole="tablist">
+      {pillWidth > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.segmentedActivePill,
+            {
+              width: pillWidth,
+              backgroundColor: isDark ? palette.heroSurface : palette.glassBgStrong,
+              borderColor: palette.glassBorder,
+              transform: [{ translateX: slideAnim }],
+            },
+            getCardShadow(isDark),
+          ]}
+        />
+      ) : null}
+
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -355,11 +218,14 @@ export function IOSSegmentedControl<T extends string>({
             accessibilityState={{ selected: active }}
             style={({ pressed }) => [
               styles.segmentedTab,
-              active && [
-                styles.segmentedTabActive,
-                { backgroundColor: palette.primary },
-                getCardShadow(isDark),
-              ],
+              pillWidth <= 0 &&
+                active && [
+                  {
+                    backgroundColor: isDark ? palette.heroSurface : palette.glassBgStrong,
+                    borderColor: palette.glassBorder,
+                    borderWidth: 1,
+                  },
+                ],
               { opacity: pressed ? 0.78 : 1 },
             ]}>
             <Text
@@ -367,8 +233,8 @@ export function IOSSegmentedControl<T extends string>({
               style={[
                 styles.segmentedLabel,
                 {
-                  color: active ? palette.onPrimary : palette.textSecondary,
-                  fontWeight: active ? '600' : '500',
+                  color: active ? palette.text : palette.textSecondary,
+                  fontWeight: active ? '700' : '500',
                 },
               ]}>
               {opt.label}
@@ -406,7 +272,7 @@ export function IOSSheetHeader({
           accessibilityRole="button"
           accessibilityLabel={leftLabel}
           style={({ pressed }) => [styles.sheetSideLeft, { opacity: pressed ? 0.6 : 1 }]}>
-          <Text style={[styles.sheetLeftLabel, { color: palette.primary }]}>{leftLabel}</Text>
+          <Text style={[styles.sheetLeftLabel, { color: palette.primaryText }]}>{leftLabel}</Text>
         </Pressable>
 
         <View style={styles.sheetCenter}>
@@ -452,15 +318,20 @@ export function IOSButton({
   loading = false,
   fullWidth = false,
   compact = false,
-  leadingArrow = false,
   style,
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'tinted' | 'secondary' | 'destructive' | 'warning';
+  variant?:
+    | 'primary'
+    | 'tinted'
+    | 'secondary'
+    | 'destructive'
+    | 'warning'
+    | 'accent'
+    | 'dark'
+    | 'glass';
   icon?: keyof typeof Ionicons.glyphMap;
-  /** Shows a round arrow knob on the left ("swipe to start" look). */
-  leadingArrow?: boolean;
   disabled?: boolean;
   loading?: boolean;
   fullWidth?: boolean;
@@ -470,33 +341,37 @@ export function IOSButton({
   const { palette } = useAppPalette();
 
   const colors = {
-    primary: { bg: palette.primary, fg: palette.onPrimary },
-    tinted: { bg: palette.accentSoft, fg: palette.ownText },
-    secondary: { bg: palette.surfaceElevated, fg: palette.text },
-    destructive: { bg: palette.dangerSoft, fg: palette.dangerText },
-    warning: { bg: palette.warning, fg: '#FFFFFF' },
+    primary: { bg: palette.primary, fg: palette.onPrimary, border: 'transparent' },
+    tinted: { bg: palette.primarySoft, fg: palette.primaryText, border: palette.freeBorder },
+    secondary: { bg: palette.glassBgSubtle, fg: palette.text, border: palette.glassStroke },
+    destructive: { bg: palette.dangerSoft, fg: palette.dangerText, border: palette.conflictBorder },
+    warning: { bg: palette.warning, fg: '#FFFFFF', border: 'transparent' },
+    accent: { bg: palette.accent, fg: palette.accentText, border: 'transparent' },
+    dark: { bg: palette.heroBg, fg: palette.heroText, border: palette.heroBorder },
+    glass: { bg: palette.darkGlassBg, fg: palette.heroText, border: palette.darkGlassBorder },
   }[variant];
 
   const isDisabled = disabled || loading;
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled }}
       hitSlop={compact ? { top: 4, bottom: 4 } : undefined}
+      containerStyle={[fullWidth && styles.buttonFull, style]}
       style={({ pressed }) => [
         styles.buttonBase,
         compact ? styles.buttonCompact : styles.buttonRegular,
         fullWidth && styles.buttonFull,
-        leadingArrow && !compact && styles.buttonWithKnob,
         {
           backgroundColor: isDisabled && variant === 'primary' ? palette.surfaceMuted : colors.bg,
-          opacity: isDisabled ? 0.55 : pressed ? 0.78 : 1,
+          borderColor: colors.border,
+          borderWidth: colors.border !== 'transparent' ? 1 : 0,
+          opacity: isDisabled ? 0.55 : pressed ? 0.88 : 1,
         },
-        style,
       ]}>
       {loading ? (
         <ActivityIndicator
@@ -505,22 +380,6 @@ export function IOSButton({
         />
       ) : (
         <>
-          {leadingArrow && !compact ? (
-            <View
-              style={[
-                styles.buttonKnob,
-                {
-                  backgroundColor:
-                    isDisabled && variant === 'primary' ? palette.surfaceSubtle : colors.fg,
-                },
-              ]}>
-              <Ionicons
-                name="arrow-forward"
-                size={20}
-                color={isDisabled && variant === 'primary' ? palette.textMuted : colors.bg}
-              />
-            </View>
-          ) : null}
           {icon ? (
             <Ionicons
               name={icon}
@@ -540,7 +399,7 @@ export function IOSButton({
           </Text>
         </>
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -549,80 +408,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 2,
-    marginBottom: 4,
+    paddingHorizontal: Space.xs,
+    marginBottom: 8,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionPillBar: {
+    width: 6,
+    height: 14,
+    borderRadius: 3,
+  },
+  rightPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+    borderWidth: 1,
   },
   sectionActionText: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '700',
   },
   groupedCard: {
     borderRadius: Radius.lg,
     overflow: 'hidden',
   },
-  heroWrap: {
-    borderRadius: Radius.xl,
-    overflow: 'hidden',
-  },
-  heroWatermark: {
-    position: 'absolute',
-    right: -24,
-    bottom: -30,
-    opacity: 0.09,
-  },
-  glassChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: Radius.full,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  glassChipText: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  circleBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  circleBadge: {
+  topSpecular: {
     position: 'absolute',
     top: 0,
-    right: 0,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  circleBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  avatar: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    letterSpacing: 0.2,
-  },
-  brandMark: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  brandMarkText: {
-    fontWeight: '900',
-    fontStyle: 'italic',
-    letterSpacing: -1,
-    marginLeft: 2,
+    left: 16,
+    right: 16,
+    height: StyleSheet.hairlineWidth,
+    opacity: 0.75,
+    zIndex: 1,
   },
   separator: {
     height: StyleSheet.hairlineWidth,
@@ -634,6 +454,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     paddingVertical: 12,
     borderRadius: Radius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  bannerAccentBar: {
+    width: 3,
+    alignSelf: 'stretch',
+    borderRadius: 2,
   },
   bannerText: {
     flex: 1,
@@ -644,18 +471,26 @@ const styles = StyleSheet.create({
   segmentedTrack: {
     flexDirection: 'row',
     padding: 4,
-    borderRadius: Radius.full,
-    gap: 2,
+    borderRadius: Radius.md,
+    position: 'relative',
+  },
+  segmentedActivePill: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
   },
   segmentedTab: {
     flex: 1,
     minHeight: 38,
-    borderRadius: Radius.full,
+    borderRadius: Radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Space.sm,
+    zIndex: 1,
   },
-  segmentedTabActive: {},
   segmentedLabel: {
     fontSize: 13,
   },
@@ -669,7 +504,7 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   grabber: {
-    width: 36,
+    width: 38,
     height: 5,
     borderRadius: 3,
   },
@@ -689,7 +524,7 @@ const styles = StyleSheet.create({
   },
   sheetLeftLabel: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   sheetCenter: {
     flex: 1,
@@ -704,9 +539,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   sheetCloseCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -715,40 +550,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    borderRadius: Radius.full,
+    borderRadius: Radius.md,
   },
   buttonRegular: {
-    minHeight: 56,
-    paddingHorizontal: Space.xl,
-  },
-  buttonWithKnob: {
-    paddingLeft: 64,
-  },
-  buttonKnob: {
-    position: 'absolute',
-    left: 6,
-    top: 6,
-    bottom: 6,
-    width: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: Space.lg,
   },
   buttonCompact: {
     minHeight: 38,
     paddingHorizontal: Space.md,
-    borderRadius: Radius.full,
+    borderRadius: Radius.sm,
   },
   buttonFull: {
     width: '100%',
   },
   buttonTextRegular: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: -0.2,
   },
   buttonTextCompact: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });

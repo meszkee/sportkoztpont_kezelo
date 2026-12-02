@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,9 +20,20 @@ import {
   IOSSeparator,
   IOSSheetHeader,
 } from '@/components/ios/IOSPrimitives';
-import { IOSType, Radius, Space, SPORT_META } from '@/constants/designSystem';
+import { SportIcon } from '@/components/SportIcon';
+import {
+  getGlassStyle,
+  getSportAccent,
+  getWebBlurStyle,
+  IOSType,
+  Radius,
+  Space,
+  SPORT_META,
+} from '@/constants/designSystem';
 import { CourtInput, useAppPalette } from '@/context/AppStoreContext';
 import { Court, SportType } from '@/types/domain';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 interface CourtFormModalProps {
   visible: boolean;
@@ -39,10 +52,10 @@ export function CourtFormModal({
   onClose,
   onSave,
 }: CourtFormModalProps) {
-  const { palette } = useAppPalette();
+  const { palette, isDark } = useAppPalette();
   const [name, setName] = useState('');
   const [sport, setSport] = useState<SportType>('foci');
-  const [hourlyRate, setHourlyRate] = useState('3600');
+  const [hourlyRate, setHourlyRate] = useState('3500');
   const [openHour, setOpenHour] = useState('7');
   const [closeHour, setCloseHour] = useState('22');
   const [capacity, setCapacity] = useState('10');
@@ -50,6 +63,8 @@ export function CourtFormModal({
   const [parentCourtId, setParentCourtId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const entrance = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (editingCourt) {
@@ -64,7 +79,7 @@ export function CourtFormModal({
     } else {
       setName('');
       setSport('foci');
-      setHourlyRate('3600');
+      setHourlyRate('3500');
       setOpenHour('7');
       setCloseHour('22');
       setCapacity('10');
@@ -72,7 +87,16 @@ export function CourtFormModal({
       setParentCourtId(null);
     }
     setError(null);
-  }, [editingCourt, visible]);
+    if (visible) {
+      entrance.setValue(0);
+      Animated.spring(entrance, {
+        toValue: 1,
+        useNativeDriver: USE_NATIVE_DRIVER,
+        speed: 18,
+        bounciness: 5,
+      }).start();
+    }
+  }, [editingCourt, visible, entrance]);
 
   const divisibleParents = allCourts.filter(
     (c) => c.isDivisibleParent && c.id !== editingCourt?.id
@@ -103,10 +127,22 @@ export function CourtFormModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={[styles.overlay, { backgroundColor: palette.scrim }]}>
-        <View style={[styles.sheet, { backgroundColor: palette.canvas }]}>
-          <View style={{ backgroundColor: palette.surface }}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <View style={[styles.overlay, { backgroundColor: palette.scrim }, getWebBlurStyle(10)]}>
+        <Animated.View
+          style={[
+            styles.sheet,
+            getGlassStyle(isDark, 'strong'),
+            {
+              opacity: entrance.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }),
+              transform: [
+                {
+                  translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [50, 0] }),
+                },
+              ],
+            },
+          ]}>
+          <View style={{ backgroundColor: palette.glassBgStrong }}>
             <IOSSheetHeader
               title={editingCourt ? 'Pálya szerkesztése' : 'Új pálya felvétele'}
               onClose={onClose}
@@ -136,6 +172,7 @@ export function CourtFormModal({
                   <View style={styles.chipGrid}>
                     {SPORTS.map((s) => {
                       const active = sport === s;
+                      const accent = getSportAccent(s, isDark);
                       return (
                         <Pressable
                           key={s}
@@ -145,14 +182,21 @@ export function CourtFormModal({
                           style={({ pressed }) => [
                             styles.chip,
                             {
-                              backgroundColor: active ? palette.primary : palette.surfaceSubtle,
+                              backgroundColor: active ? accent.color : palette.glassBgSubtle,
+                              borderColor: active ? accent.color : palette.glassStroke,
+                              borderWidth: 1,
                               opacity: pressed ? 0.78 : 1,
                             },
                           ]}>
+                          <SportIcon
+                            sport={s}
+                            size={14}
+                            color={active ? '#FFFFFF' : accent.color}
+                          />
                           <Text
                             style={[
                               styles.chipText,
-                              { color: active ? palette.onPrimary : palette.textSecondary },
+                              { color: active ? '#FFFFFF' : palette.textSecondary },
                             ]}>
                             {SPORT_META[s].label}
                           </Text>
@@ -218,15 +262,12 @@ export function CourtFormModal({
 
             {/* US-12 Divisible Hall Configuration */}
             <View>
-              <IOSSectionHeader title="Osztható terem (US-12)" />
+              <IOSSectionHeader title="Osztható terem" />
               <IOSGroupedCard>
                 <View style={styles.switchRow}>
                   <View style={styles.switchLabelWrap}>
                     <Text style={[IOSType.callout, { color: palette.text }]}>
                       Osztható főterem
-                    </Text>
-                    <Text style={[IOSType.caption, { color: palette.textMuted }]}>
-                      Részpályák kapcsolhatók hozzá (pl. Nagyterem → Kosár A, B)
                     </Text>
                   </View>
                   <Switch
@@ -245,7 +286,7 @@ export function CourtFormModal({
                     <IOSSeparator inset={Space.lg} />
                     <View style={styles.chipsSection}>
                       <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
-                        Vagy részpályája egy főteremnek:
+                        Főterem:
                       </Text>
                       <View style={styles.chipGrid}>
                         <Pressable
@@ -257,7 +298,9 @@ export function CourtFormModal({
                             {
                               backgroundColor: !parentCourtId
                                 ? palette.primary
-                                : palette.surfaceSubtle,
+                                : palette.glassBgSubtle,
+                              borderColor: !parentCourtId ? palette.primary : palette.glassStroke,
+                              borderWidth: 1,
                             },
                           ]}>
                           <Text
@@ -284,7 +327,9 @@ export function CourtFormModal({
                                 {
                                   backgroundColor: active
                                     ? palette.primary
-                                    : palette.surfaceSubtle,
+                                    : palette.glassBgSubtle,
+                                  borderColor: active ? palette.primary : palette.glassStroke,
+                                  borderWidth: 1,
                                 },
                               ]}>
                               <Text
@@ -313,7 +358,7 @@ export function CourtFormModal({
               onPress={handleSubmit}
             />
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -348,7 +393,7 @@ const styles = StyleSheet.create({
   formLabel: {
     width: 108,
     fontSize: 15,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   formInput: {
     flex: 1,
@@ -368,6 +413,8 @@ const styles = StyleSheet.create({
     minHeight: 36,
     paddingHorizontal: Space.md,
     borderRadius: Radius.full,
+    flexDirection: 'row',
+    gap: 6,
     justifyContent: 'center',
     alignItems: 'center',
   },
