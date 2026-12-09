@@ -29,7 +29,7 @@ import { DEMO_ACCOUNTS, DemoAccountPreset } from '@/data/seedData';
 type Step = 'intro' | 'form';
 
 export default function LoginScreen() {
-  const { syncError, login, quickLoginDemo } = useAppStore();
+  const { syncError, isOnline, login, quickLoginDemo } = useAppStore();
 
   const [step, setStep] = useState<Step>('intro');
   const [email, setEmail] = useState('');
@@ -153,6 +153,13 @@ export default function LoginScreen() {
                   </Pressable>
                 </View>
 
+                {!isOnline ? (
+                  <IOSBanner
+                    tone="warning"
+                    icon="cloud-offline-outline"
+                    text="Offline mód: valódi fiókos belépéshez internetkapcsolat szükséges, vagy használd a lenti helyi demó fiókokat."
+                  />
+                ) : null}
                 {error ? <IOSBanner tone="danger" text={error} /> : null}
                 {syncError ? <IOSBanner tone="danger" text={syncError} /> : null}
 

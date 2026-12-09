@@ -47,7 +47,13 @@ let exitCode = 0;
 try {
   execFileSync(
     process.execPath,
-    ['--require', preloadPath, '--test', path.join(outDir, '__tests__', 'sprint2Rules.test.js')],
+    [
+      '--require',
+      preloadPath,
+      '--test',
+      path.join(outDir, '__tests__', 'sprint2Rules.test.js'),
+      path.join(outDir, '__tests__', 'offlineSync.test.js'),
+    ],
     { stdio: 'inherit' }
   );
 } catch (err) {

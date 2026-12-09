@@ -1,10 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { AppState, Platform, useColorScheme } from 'react-native';
 
 import { AppPalette, Palette } from '@/constants/designSystem';
 import { createInitialSeedState, DEMO_ACCOUNTS } from '@/data/seedData';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { isSupabaseConfigured, probeSupabaseReachability, supabase } from '@/lib/supabase';
 import {
   checkInWithGpsSupabase,
   fetchAuthenticatedBundle,
@@ -61,6 +61,19 @@ import {
   verifyPassword,
 } from '@/utils/crypto';
 import { getOrCreateGuestKey } from '@/utils/locationService';
+import {
+  clearOfflineCache,
+  clearOfflineQueue,
+  enqueueOfflineAction,
+  flushOfflineQueue,
+  isOfflineOrNetworkError,
+  loadOfflineCache,
+  loadOfflineQueue,
+  OfflineMutationPayload,
+  OfflineQueuedAction,
+  ReplayExecutionResult,
+  saveOfflineCache,
+} from '@/utils/offlineStore';
 
 const STORAGE_KEY = '@palyapont_mvp_state_v3';
 const LOCAL_DEMO_MODE_KEY = '@palyapont_demo_mode_v1';
@@ -129,10 +142,20 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function makeOfflineTempId(prefix: string): string {
+  return `offline-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export interface ActionResult<T = void> {
   ok: boolean;
   error?: string;
   data?: T;
+  queuedOffline?: boolean;
+}
+
+export interface SyncNotice {
+  tone: 'success' | 'warning' | 'info';
+  message: string;
 }
 
 export interface RegisterPayload {
@@ -157,6 +180,15 @@ interface AppStoreContextValue {
   isHydrated: boolean;
   backendMode: 'supabase' | 'local';
   syncError: string | null;
+  isOnline: boolean;
+  isUsingOfflineCache: boolean;
+  isOfflineCacheExpired: boolean;
+  offlineCacheExpiresAt: string | null;
+  pendingSyncCount: number;
+  isSyncing: boolean;
+  syncNotice: SyncNotice | null;
+  dismissSyncNotice: () => void;
+  syncNow: () => Promise<void>;
   state: PalyapontPersistedState;
   currentUser: User | null;
   unreadNotificationsCount: number;
@@ -273,9 +305,44 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PalyapontPersistedState>(() =>
     backendMode === 'supabase' ? emptySupabaseShellState() : createInitialSeedState()
   );
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
   const [isHydrated, setIsHydrated] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>('dark');
+
+  const initialOnline =
+    Platform.OS === 'web' && typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+      ? navigator.onLine
+      : true;
+  const [isOnline, setIsOnline] = useState(initialOnline);
+  const isOnlineRef = useRef(initialOnline);
+  const [isUsingOfflineCache, setIsUsingOfflineCache] = useState(false);
+  const [isOfflineCacheExpired, setIsOfflineCacheExpired] = useState(false);
+  const isOfflineCacheExpiredRef = useRef(false);
+  const [offlineCacheExpiresAt, setOfflineCacheExpiresAt] = useState<string | null>(null);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const pendingSyncCountRef = useRef(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const syncInFlightRef = useRef(false);
+  const [syncNotice, setSyncNotice] = useState<SyncNotice | null>(null);
+
+  const dismissSyncNotice = useCallback(() => {
+    setSyncNotice(null);
+  }, []);
+
+  const markOnline = useCallback(() => {
+    isOnlineRef.current = true;
+    setIsOnline(true);
+  }, []);
+
+  const markOffline = useCallback(() => {
+    isOnlineRef.current = false;
+    setIsOnline(false);
+  }, []);
 
   useEffect(() => {
     AsyncStorage.getItem(THEME_PREF_KEY)
@@ -292,46 +359,352 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(THEME_PREF_KEY, pref).catch(() => {});
   }, []);
 
-  const loadSupabaseForUser = useCallback(async (userId: string | null) => {
-    if (!supabase || localDemoOverrideRef.current) return;
-    setSyncError(null);
-    if (!userId) {
-      try {
-        const center = await fetchPublicCenterSettings();
-        if (localDemoOverrideRef.current) return;
-        setState((prev) => ({
-          ...emptySupabaseShellState(),
-          center: center ?? prev.center,
-        }));
-      } catch {
-        if (localDemoOverrideRef.current) return;
-        setState(emptySupabaseShellState());
-      }
-      return;
+  const hydrateFromOfflineCache = useCallback(async (userId: string): Promise<boolean> => {
+    const cached = await loadOfflineCache(AsyncStorage, userId);
+    if (!cached) {
+      isOfflineCacheExpiredRef.current = false;
+      setIsOfflineCacheExpired(false);
+      setIsUsingOfflineCache(false);
+      setOfflineCacheExpiresAt(null);
+      return false;
     }
 
-    try {
-      const bundle = await fetchAuthenticatedBundle(userId);
-      if (localDemoOverrideRef.current) return;
-      setState({
-        center: bundle.center,
-        scoringRules: bundle.scoringRules,
-        users: [bundle.currentUser],
-        courts: bundle.courts,
-        closures: bundle.closures,
-        bookings: bundle.bookings,
-        participants: bundle.participants,
-        auditLogs: bundle.auditLogs,
-        notifications: bundle.notifications,
-        currentUserId: bundle.currentUser.id,
-      });
-    } catch (err) {
-      if (localDemoOverrideRef.current) return;
-      const msg = err instanceof Error ? err.message : 'Supabase szinkronizálási hiba.';
-      setSyncError(msg);
-      setState(emptySupabaseShellState());
+    isOfflineCacheExpiredRef.current = cached.isExpired;
+    setIsOfflineCacheExpired(cached.isExpired);
+    setIsUsingOfflineCache(true);
+    setOfflineCacheExpiresAt(cached.snapshot.expiresAt);
+
+    if (cached.isExpired) {
+      setSyncError(
+        'Az offline gyorsítótár 24 órás érvényességi ideje lejárt. Csatlakozz az internethez a frissítéshez.'
+      );
+    } else {
+      setSyncError(null);
     }
+
+    // Keep fresher in-memory state if already hydrated for this user (e.g. pending offline edits)
+    if (stateRef.current.currentUserId !== userId || stateRef.current.courts.length === 0) {
+      setState(cached.snapshot.state);
+    }
+    return true;
   }, []);
+
+  const executeQueuedMutation = useCallback(
+    async (action: OfflineQueuedAction, idMap: Record<string, string>): Promise<ReplayExecutionResult> => {
+      if (!supabase) return { status: 'network_error', error: 'Supabase nincs konfigurálva.' };
+      const resolveId = (id: string) => idMap[id] ?? id;
+      const p = action.payload;
+
+      const wrapError = (err: { message: string } | null): ReplayExecutionResult => {
+        if (!err) return { status: 'ok' };
+        return isOfflineOrNetworkError(err)
+          ? { status: 'network_error', error: err.message }
+          : { status: 'fatal_error', error: err.message };
+      };
+
+      switch (p.type) {
+        case 'create_booking': {
+          const { data, error } = await supabase.rpc('create_palyapont_booking', {
+            p_court_id: resolveId(p.courtId),
+            p_date: p.dateKey,
+            p_hour: p.hour,
+            p_participants: p.participantsCount,
+          });
+          if (error) return wrapError(error);
+          const createdId = (data as { id?: string } | null)?.id;
+          return {
+            status: 'ok',
+            mappedId: createdId ? { tempId: p.tempBookingId, serverId: String(createdId) } : undefined,
+          };
+        }
+        case 'cancel_booking': {
+          const { error } = await supabase.rpc('cancel_palyapont_booking', {
+            p_booking_id: resolveId(p.bookingId),
+          });
+          return wrapError(error);
+        }
+        case 'accept_gdpr': {
+          const { error } = await supabase
+            .from('profiles')
+            .update({ gdpr_location_accepted_at: p.acceptedAt })
+            .eq('id', action.userId);
+          return wrapError(error);
+        }
+        case 'gps_checkin': {
+          await checkInWithGpsSupabase({
+            bookingId: resolveId(p.bookingId),
+            latitude: p.latitude,
+            longitude: p.longitude,
+            acceptGdpr: p.acceptGdpr,
+          });
+          return { status: 'ok' };
+        }
+        case 'manual_checkin': {
+          await receptionistManualCheckInSupabase({
+            bookingId: resolveId(p.bookingId),
+            participantId: p.participantId,
+            guestName: p.guestName,
+          });
+          return { status: 'ok' };
+        }
+        case 'revert_no_show': {
+          await revertNoShowSupabase(resolveId(p.bookingId), p.reason);
+          return { status: 'ok' };
+        }
+        case 'update_scoring_rules': {
+          await updateScoringRulesWithSupabase(p.rules);
+          return { status: 'ok' };
+        }
+        case 'update_center_settings': {
+          const { error } = await supabase
+            .from('sport_center_settings')
+            .update({
+              name: p.settings.name.trim(),
+              address: p.settings.address.trim(),
+              latitude: p.settings.latitude,
+              longitude: p.settings.longitude,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', 1);
+          return wrapError(error);
+        }
+        case 'create_court': {
+          const { data, error } = await supabase
+            .from('courts')
+            .insert({
+              name: p.input.name.trim(),
+              sport: p.input.sport,
+              hourly_rate: Math.round(p.input.hourlyRate),
+              open_hour: Math.round(p.input.openHour),
+              close_hour: Math.round(p.input.closeHour),
+              recommended_capacity: Math.round(p.input.recommendedCapacity),
+              parent_court_id: p.input.parentCourtId ? resolveId(p.input.parentCourtId) : null,
+              is_divisible_parent: Boolean(p.input.isDivisibleParent && !p.input.parentCourtId),
+            })
+            .select('id')
+            .single();
+          if (error) return wrapError(error);
+          const createdId = (data as { id?: string } | null)?.id;
+          return {
+            status: 'ok',
+            mappedId: createdId ? { tempId: p.tempCourtId, serverId: String(createdId) } : undefined,
+          };
+        }
+        case 'update_court': {
+          const { error } = await supabase
+            .from('courts')
+            .update({
+              name: p.input.name.trim(),
+              sport: p.input.sport,
+              hourly_rate: Math.round(p.input.hourlyRate),
+              open_hour: Math.round(p.input.openHour),
+              close_hour: Math.round(p.input.closeHour),
+              recommended_capacity: Math.round(p.input.recommendedCapacity),
+              parent_court_id: p.input.parentCourtId ? resolveId(p.input.parentCourtId) : null,
+              is_divisible_parent: Boolean(p.input.isDivisibleParent && !p.input.parentCourtId),
+            })
+            .eq('id', resolveId(p.courtId));
+          return wrapError(error);
+        }
+        case 'delete_court': {
+          const { error } = await supabase.rpc('delete_palyapont_court', {
+            p_court_id: resolveId(p.courtId),
+          });
+          return wrapError(error);
+        }
+        case 'create_closure': {
+          const { error } = await supabase.rpc('create_palyapont_closure', {
+            p_court_id: resolveId(p.courtId),
+            p_start_date: p.startDate,
+            p_end_date: p.endDate,
+            p_reason: p.reason,
+          });
+          return wrapError(error);
+        }
+        case 'remove_closure': {
+          const { error } = await supabase
+            .from('court_closures')
+            .delete()
+            .eq('id', resolveId(p.closureId));
+          return wrapError(error);
+        }
+        case 'mark_notification_read': {
+          const { error } = await supabase
+            .from('notifications')
+            .update({ read: true })
+            .eq('id', p.notificationId)
+            .eq('user_id', action.userId);
+          return wrapError(error);
+        }
+        case 'mark_all_notifications_read': {
+          const { error } = await supabase
+            .from('notifications')
+            .update({ read: true })
+            .eq('user_id', action.userId)
+            .eq('read', false);
+          return wrapError(error);
+        }
+      }
+    },
+    []
+  );
+
+  const loadSupabaseForUser = useCallback(
+    async (userId: string | null, options?: { forceRefresh?: boolean }) => {
+      if (!supabase || localDemoOverrideRef.current) return;
+      setSyncError(null);
+      if (!userId) {
+        try {
+          const center = await fetchPublicCenterSettings();
+          if (localDemoOverrideRef.current) return;
+          setState((prev) => ({
+            ...emptySupabaseShellState(),
+            center: center ?? prev.center,
+          }));
+        } catch {
+          if (localDemoOverrideRef.current) return;
+          setState(emptySupabaseShellState());
+        }
+        return;
+      }
+
+      const pending = await loadOfflineQueue(AsyncStorage, userId);
+      pendingSyncCountRef.current = pending.length;
+      setPendingSyncCount(pending.length);
+
+      // Avoid clobbering uncommitted local edits while offline or before queue flush
+      if (!options?.forceRefresh && (!isOnlineRef.current || pending.length > 0)) {
+        const hasCache = await hydrateFromOfflineCache(userId);
+        if (!isOnlineRef.current && hasCache) {
+          return;
+        }
+        if (pending.length > 0) {
+          return;
+        }
+      }
+
+      try {
+        const bundle = await fetchAuthenticatedBundle(userId);
+        if (localDemoOverrideRef.current) return;
+        markOnline();
+        isOfflineCacheExpiredRef.current = false;
+        setIsOfflineCacheExpired(false);
+        setIsUsingOfflineCache(false);
+
+        const nextState: PalyapontPersistedState = {
+          center: bundle.center,
+          scoringRules: bundle.scoringRules,
+          users: [bundle.currentUser],
+          courts: bundle.courts,
+          closures: bundle.closures,
+          bookings: bundle.bookings,
+          participants: bundle.participants,
+          auditLogs: bundle.auditLogs,
+          notifications: bundle.notifications,
+          currentUserId: bundle.currentUser.id,
+        };
+        const snapshot = await saveOfflineCache(AsyncStorage, userId, nextState).catch(() => null);
+        if (snapshot) {
+          setOfflineCacheExpiresAt(snapshot.expiresAt);
+        }
+        setState(nextState);
+      } catch (err) {
+        if (localDemoOverrideRef.current) return;
+        if (isOfflineOrNetworkError(err)) {
+          markOffline();
+          const hasCache = await hydrateFromOfflineCache(userId);
+          if (hasCache) return;
+          setSyncError('Nincs internetkapcsolat és nincs mentett offline adat.');
+          return;
+        }
+        const msg = err instanceof Error ? err.message : 'Supabase szinkronizálási hiba.';
+        setSyncError(msg);
+        setState(emptySupabaseShellState());
+      }
+    },
+    [hydrateFromOfflineCache, markOffline, markOnline]
+  );
+
+  const syncPendingQueue = useCallback(
+    async (explicitUserId?: string | null) => {
+      if (backendMode !== 'supabase' || !supabase || localDemoOverrideRef.current) return;
+      if (syncInFlightRef.current) return;
+
+      const uid = explicitUserId ?? stateRef.current.currentUserId;
+      if (!uid) return;
+
+      const pending = await loadOfflineQueue(AsyncStorage, uid);
+      pendingSyncCountRef.current = pending.length;
+      setPendingSyncCount(pending.length);
+      if (pending.length === 0) return;
+
+      syncInFlightRef.current = true;
+      setIsSyncing(true);
+      try {
+        const summary = await flushOfflineQueue(AsyncStorage, uid, executeQueuedMutation);
+        pendingSyncCountRef.current = summary.remainingCount;
+        setPendingSyncCount(summary.remainingCount);
+
+        if (summary.stoppedByNetwork) {
+          markOffline();
+          return;
+        }
+
+        markOnline();
+        await loadSupabaseForUser(uid, { forceRefresh: true });
+
+        if (summary.droppedErrors.length > 0) {
+          setSyncNotice({
+            tone: 'warning',
+            message:
+              summary.syncedCount > 0
+                ? `${summary.syncedCount} művelet szinkronizálva, ${summary.droppedErrors.length} nem teljesült: ${summary.droppedErrors[0]}`
+                : `Egy függő művelet nem szinkronizálható: ${summary.droppedErrors[0]}`,
+          });
+        } else if (summary.syncedCount > 0) {
+          setSyncNotice({
+            tone: 'success',
+            message: `Kapcsolat helyreállt – ${summary.syncedCount} függő művelet szinkronizálva.`,
+          });
+        }
+      } finally {
+        syncInFlightRef.current = false;
+        setIsSyncing(false);
+      }
+    },
+    [backendMode, executeQueuedMutation, loadSupabaseForUser, markOffline, markOnline]
+  );
+
+  const enqueueOfflineMutation = useCallback(
+    async (userId: string, payload: OfflineMutationPayload) => {
+      const remaining = await enqueueOfflineAction(AsyncStorage, userId, payload);
+      pendingSyncCountRef.current = remaining.length;
+      setPendingSyncCount(remaining.length);
+      setIsUsingOfflineCache(true);
+    },
+    []
+  );
+
+  const syncNow = useCallback(async () => {
+    if (backendMode !== 'supabase' || !supabase || localDemoOverrideRef.current) return;
+    const reachable = await probeSupabaseReachability();
+    if (!reachable) {
+      markOffline();
+      return;
+    }
+    markOnline();
+    const uid = stateRef.current.currentUserId;
+    if (!uid) {
+      const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      await loadSupabaseForUser(data.session?.user?.id ?? null, { forceRefresh: true });
+      return;
+    }
+    if (pendingSyncCountRef.current > 0) {
+      await syncPendingQueue(uid);
+    } else {
+      await loadSupabaseForUser(uid, { forceRefresh: true });
+    }
+  }, [backendMode, loadSupabaseForUser, markOffline, markOnline, syncPendingQueue]);
 
   useEffect(() => {
     let active = true;
@@ -359,9 +732,24 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           });
           subscription = authSub.subscription;
 
-          const { data } = await client.auth.getSession();
+          let targetUid: string | null = null;
+          try {
+            const { data } = await client.auth.getSession();
+            targetUid = data.session?.user?.id ?? null;
+          } catch {
+            targetUid = null;
+          }
+          if (!targetUid) {
+            const cachedFallback = await loadOfflineCache(AsyncStorage, null);
+            if (cachedFallback && !cachedFallback.isExpired) {
+              targetUid = cachedFallback.snapshot.userId;
+            }
+          }
           if (!active || localDemoOverrideRef.current) return;
-          await loadSupabaseForUser(data.session?.user?.id ?? null);
+          await loadSupabaseForUser(targetUid);
+          if (active && targetUid && isOnlineRef.current) {
+            await syncPendingQueue(targetUid);
+          }
         } finally {
           if (active) setIsHydrated(true);
         }
@@ -390,11 +778,72 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [backendMode, localDemoOverride, loadSupabaseForUser]);
+  }, [backendMode, localDemoOverride, loadSupabaseForUser, syncPendingQueue]);
+
+  // Network connectivity listeners (Web online/offline + Native AppState + periodic probe when offline)
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const handleOnline = () => {
+        markOnline();
+        if (backendMode === 'supabase') {
+          syncNow();
+        }
+      };
+      const handleOffline = () => {
+        markOffline();
+      };
+      window.addEventListener('online', handleOnline);
+      window.addEventListener('offline', handleOffline);
+      return () => {
+        window.removeEventListener('online', handleOnline);
+        window.removeEventListener('offline', handleOffline);
+      };
+    }
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && backendMode === 'supabase') {
+        syncNow();
+      }
+    });
+    return () => sub.remove();
+  }, [backendMode, markOffline, markOnline, syncNow]);
+
+  useEffect(() => {
+    if (backendMode !== 'supabase' || !isHydrated) return;
+    if (isOnline && pendingSyncCount === 0) return;
+
+    const timer = setInterval(async () => {
+      const reachable = await probeSupabaseReachability();
+      if (reachable) {
+        markOnline();
+        if (pendingSyncCountRef.current > 0) {
+          await syncPendingQueue();
+        } else if (stateRef.current.currentUserId) {
+          await loadSupabaseForUser(stateRef.current.currentUserId, { forceRefresh: true });
+        }
+      }
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [
+    backendMode,
+    isHydrated,
+    isOnline,
+    pendingSyncCount,
+    loadSupabaseForUser,
+    markOnline,
+    syncPendingQueue,
+  ]);
+
+  // Auto-dismiss transient sync success banner after 5s
+  useEffect(() => {
+    if (!syncNotice || syncNotice.tone !== 'success') return;
+    const t = setTimeout(() => setSyncNotice(null), 5000);
+    return () => clearTimeout(t);
+  }, [syncNotice]);
 
   // Realtime sync in Supabase mode when logged in (includes Sprint 2 booking_participants & scoring_rules)
   useEffect(() => {
-    if (backendMode !== 'supabase' || !supabase || !state.currentUserId) return;
+    if (backendMode !== 'supabase' || !supabase || !state.currentUserId || !isOnline) return;
     const uid = state.currentUserId;
     const channel = supabase
       .channel('palyapont-live')
@@ -425,31 +874,43 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       supabase?.removeChannel(channel);
     };
-  }, [backendMode, state.currentUserId, loadSupabaseForUser]);
+  }, [backendMode, isOnline, state.currentUserId, loadSupabaseForUser]);
 
   const updateLocalState = useCallback(
     (updater: (prev: PalyapontPersistedState) => PalyapontPersistedState) => {
       setState((prev) => {
         const next = updater(prev);
-        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+        if (backendMode === 'supabase' && !localDemoOverrideRef.current) {
+          if (next.currentUserId) {
+            saveOfflineCache(AsyncStorage, next.currentUserId, next)
+              .then((snap) => setOfflineCacheExpiresAt(snap.expiresAt))
+              .catch(() => {});
+          }
+        } else {
+          AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+        }
         return next;
       });
     },
-    []
+    [backendMode]
   );
 
   // 30-second live refresh & attendance lifecycle polling (US-06 / US-05)
   useEffect(() => {
     if (!isHydrated || !state.currentUserId) return;
     const interval = setInterval(() => {
-      if (backendMode === 'supabase' && supabase) {
-        loadSupabaseForUser(state.currentUserId);
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        if (pendingSyncCountRef.current > 0) {
+          syncPendingQueue(state.currentUserId);
+        } else {
+          loadSupabaseForUser(state.currentUserId);
+        }
       } else {
         updateLocalState((prev) => runLocalAttendanceLifecycle(prev, new Date()).nextState);
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [backendMode, isHydrated, state.currentUserId, loadSupabaseForUser, updateLocalState]);
+  }, [backendMode, isHydrated, state.currentUserId, loadSupabaseForUser, syncPendingQueue, updateLocalState]);
 
   const currentUser = useMemo(
     () => state.users.find((u) => u.id === state.currentUserId) ?? null,
@@ -458,9 +919,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSupabaseData = useCallback(async () => {
     if (backendMode !== 'supabase' || !supabase) return;
-    const { data } = await supabase.auth.getSession();
-    await loadSupabaseForUser(data.session?.user?.id ?? null);
-  }, [backendMode, loadSupabaseForUser]);
+    await syncNow();
+  }, [backendMode, syncNow]);
 
   const userNotifications = useMemo(() => {
     if (!currentUser) return [];
@@ -688,6 +1148,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [backendMode, loadSupabaseForUser, state.users, updateLocalState]
   );
 
+  const ensureOfflineWritable = useCallback((): string | null => {
+    if (backendMode === 'supabase' && !isOnlineRef.current && isOfflineCacheExpiredRef.current) {
+      return 'Az offline gyorsítótár 24 órás érvényességi ideje lejárt. Csatlakozz az internethez a művelethez.';
+    }
+    return null;
+  }, [backendMode]);
+
   const logout = useCallback(async () => {
     await AsyncStorage.removeItem(LOCAL_DEMO_MODE_KEY).catch(() => {});
     if (localDemoOverrideRef.current) {
@@ -703,7 +1170,16 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (backendMode === 'supabase' && supabase) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => {});
+      await clearOfflineCache(AsyncStorage).catch(() => {});
+      await clearOfflineQueue(AsyncStorage).catch(() => {});
+      pendingSyncCountRef.current = 0;
+      setPendingSyncCount(0);
+      setIsUsingOfflineCache(false);
+      isOfflineCacheExpiredRef.current = false;
+      setIsOfflineCacheExpired(false);
+      setOfflineCacheExpiresAt(null);
+      setSyncNotice(null);
       setState((prev) => ({ ...emptySupabaseShellState(), center: prev.center }));
       return;
     }
@@ -726,16 +1202,32 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (backendMode === 'supabase' && supabase) {
-        const { error } = await supabase.rpc('create_palyapont_booking', {
-          p_court_id: courtId,
-          p_date: dateKey,
-          p_hour: hour,
-          p_participants: participantsCount,
-        });
-        if (error) return { ok: false, error: error.message };
-        await loadSupabaseForUser(currentUser.id);
-        return { ok: true };
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        try {
+          const { error } = await supabase.rpc('create_palyapont_booking', {
+            p_court_id: courtId,
+            p_date: dateKey,
+            p_hour: hour,
+            p_participants: participantsCount,
+          });
+          if (error) {
+            if (!isOfflineOrNetworkError(error)) {
+              return { ok: false, error: error.message };
+            }
+            markOffline();
+          } else {
+            await loadSupabaseForUser(currentUser.id);
+            return { ok: true };
+          }
+        } catch (err) {
+          if (!isOfflineOrNetworkError(err)) {
+            return { ok: false, error: err instanceof Error ? err.message : 'Foglalási hiba.' };
+          }
+          markOffline();
+        }
       }
 
       const court = state.courts.find((c) => c.id === courtId);
@@ -773,7 +1265,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       const safeCount = Math.max(1, Math.min(40, Math.round(participantsCount)));
       const nowIso = new Date().toISOString();
-      const newBookingId = makeId('book');
+      const newBookingId =
+        backendMode === 'supabase' ? makeOfflineTempId('book') : makeId('book');
       const newBooking: Booking = {
         id: newBookingId,
         courtId: court.id,
@@ -816,12 +1309,28 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         participants: [...prev.participants, organizerParticipant],
         notifications: [...prev.notifications, notif],
       }));
+
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'create_booking',
+          courtId,
+          dateKey,
+          hour,
+          participantsCount: safeCount,
+          tempBookingId: newBookingId,
+        });
+        return { ok: true, queuedOffline: true };
+      }
+
       return { ok: true };
     },
     [
       backendMode,
       currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
       loadSupabaseForUser,
+      markOffline,
       state.courts,
       state.bookings,
       state.closures,
@@ -834,14 +1343,30 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     async (bookingId: string): Promise<ActionResult<{ penalized: boolean }>> => {
       if (!currentUser) return { ok: false, error: 'Nincs bejelentkezett felhasználó.' };
 
-      if (backendMode === 'supabase' && supabase) {
-        const { data, error } = await supabase.rpc('cancel_palyapont_booking', {
-          p_booking_id: bookingId,
-        });
-        if (error) return { ok: false, error: error.message };
-        await loadSupabaseForUser(currentUser.id);
-        const penalized = Boolean((data as { penalized?: boolean } | null)?.penalized);
-        return { ok: true, data: { penalized } };
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        try {
+          const { data, error } = await supabase.rpc('cancel_palyapont_booking', {
+            p_booking_id: bookingId,
+          });
+          if (error) {
+            if (!isOfflineOrNetworkError(error)) {
+              return { ok: false, error: error.message };
+            }
+            markOffline();
+          } else {
+            await loadSupabaseForUser(currentUser.id);
+            const penalized = Boolean((data as { penalized?: boolean } | null)?.penalized);
+            return { ok: true, data: { penalized } };
+          }
+        } catch (err) {
+          if (!isOfflineOrNetworkError(err)) {
+            return { ok: false, error: err instanceof Error ? err.message : 'Lemondási hiba.' };
+          }
+          markOffline();
+        }
       }
 
       const booking = state.bookings.find((b) => b.id === bookingId);
@@ -904,12 +1429,23 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'cancel_booking',
+          bookingId,
+        });
+        return { ok: true, data: { penalized: shouldPenalize }, queuedOffline: true };
+      }
+
       return { ok: true, data: { penalized: shouldPenalize } };
     },
     [
       backendMode,
       currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
       loadSupabaseForUser,
+      markOffline,
       state.bookings,
       state.courts,
       state.scoringRules,
@@ -920,27 +1456,52 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   // US-05: GDPR Location Acceptance
   const acceptGdprLocation = useCallback(async () => {
     if (!currentUser) return;
+    if (ensureOfflineWritable()) return;
     const nowIso = new Date().toISOString();
-    if (backendMode === 'supabase' && supabase) {
-      await supabase
-        .from('profiles')
-        .update({ gdpr_location_accepted_at: nowIso })
-        .eq('id', currentUser.id);
-      setState((prev) => ({
-        ...prev,
-        users: prev.users.map((u) =>
-          u.id === currentUser.id ? { ...u, gdprLocationAcceptedAt: nowIso } : u
-        ),
-      }));
-      return;
+    if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+      try {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ gdpr_location_accepted_at: nowIso })
+          .eq('id', currentUser.id);
+        if (!error) {
+          updateLocalState((prev) => ({
+            ...prev,
+            users: prev.users.map((u) =>
+              u.id === currentUser.id ? { ...u, gdprLocationAcceptedAt: nowIso } : u
+            ),
+          }));
+          return;
+        }
+        if (!isOfflineOrNetworkError(error)) return;
+        markOffline();
+      } catch (err) {
+        if (!isOfflineOrNetworkError(err)) return;
+        markOffline();
+      }
     }
+
     updateLocalState((prev) => ({
       ...prev,
       users: prev.users.map((u) =>
         u.id === currentUser.id ? { ...u, gdprLocationAcceptedAt: nowIso } : u
       ),
     }));
-  }, [backendMode, currentUser, updateLocalState]);
+
+    if (backendMode === 'supabase') {
+      await enqueueOfflineMutation(currentUser.id, {
+        type: 'accept_gdpr',
+        acceptedAt: nowIso,
+      });
+    }
+  }, [
+    backendMode,
+    currentUser,
+    enqueueOfflineMutation,
+    ensureOfflineWritable,
+    markOffline,
+    updateLocalState,
+  ]);
 
   // US-05: GPS Check-in ("Megérkeztem")
   const checkInWithGps = useCallback(
@@ -951,7 +1512,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     ): Promise<ActionResult<{ distanceMeters: number; bonusAwarded: number }>> => {
       if (!currentUser) return { ok: false, error: 'Bejelentkezés szükséges.' };
 
-      if (backendMode === 'supabase' && supabase) {
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
         try {
           const res = await checkInWithGpsSupabase({
             bookingId,
@@ -965,7 +1529,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
             data: { distanceMeters: res.distanceMeters, bonusAwarded: res.bonusAwarded },
           };
         } catch (err) {
-          return { ok: false, error: err instanceof Error ? err.message : 'GPS check-in hiba.' };
+          if (!isOfflineOrNetworkError(err)) {
+            return { ok: false, error: err instanceof Error ? err.message : 'GPS check-in hiba.' };
+          }
+          markOffline();
         }
       }
 
@@ -1100,22 +1667,48 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'gps_checkin',
+          bookingId,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          acceptGdpr,
+        });
+        return { ok: true, data: { distanceMeters: dist, bonusAwarded }, queuedOffline: true };
+      }
+
       return { ok: true, data: { distanceMeters: dist, bonusAwarded } };
     },
-    [backendMode, currentUser, loadSupabaseForUser, state.bookings, state.center, state.participants, state.scoringRules, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      loadSupabaseForUser,
+      markOffline,
+      state.bookings,
+      state.center,
+      state.participants,
+      state.scoringRules,
+      updateLocalState,
+    ]
   );
 
   // US-05: Manual trigger for attendance lifecycle jobs (demo/refresh)
   const runAttendanceJobs = useCallback(async (): Promise<
     ActionResult<{ noShowCount: number; completedCount: number }>
   > => {
-    if (backendMode === 'supabase' && supabase) {
+    if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
       try {
         const res = await runAttendanceJobsSupabase();
         if (currentUser) await loadSupabaseForUser(currentUser.id);
         return { ok: true, data: res };
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Job hiba.' };
+        if (!isOfflineOrNetworkError(err)) {
+          return { ok: false, error: err instanceof Error ? err.message : 'Job hiba.' };
+        }
+        markOffline();
       }
     }
 
@@ -1126,7 +1719,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       return res.nextState;
     });
     return { ok: true, data: counts };
-  }, [backendMode, currentUser, loadSupabaseForUser, updateLocalState]);
+  }, [backendMode, currentUser, loadSupabaseForUser, markOffline, updateLocalState]);
 
   // US-03: Build local invite view from state
   const buildLocalInviteDetails = useCallback(
@@ -1476,7 +2069,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Csak recepciós vagy vezető végezhet kézi bejelentkeztetést.' };
       }
 
-      if (backendMode === 'supabase' && supabase) {
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
         try {
           const res = await receptionistManualCheckInSupabase({
             bookingId,
@@ -1486,7 +2082,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           await loadSupabaseForUser(currentUser.id);
           return { ok: true, data: res };
         } catch (err) {
-          return { ok: false, error: err instanceof Error ? err.message : 'Kézi check-in hiba.' };
+          if (!isOfflineOrNetworkError(err)) {
+            return { ok: false, error: err instanceof Error ? err.message : 'Kézi check-in hiba.' };
+          }
+          markOffline();
         }
       }
 
@@ -1607,9 +2206,30 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'manual_checkin',
+          bookingId,
+          participantId,
+          guestName,
+        });
+        return { ok: true, data: { checkedInCount: finalCount, bonusAwarded }, queuedOffline: true };
+      }
+
       return { ok: true, data: { checkedInCount: finalCount, bonusAwarded } };
     },
-    [backendMode, currentUser, loadSupabaseForUser, state.bookings, state.participants, state.scoringRules, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      loadSupabaseForUser,
+      markOffline,
+      state.bookings,
+      state.participants,
+      state.scoringRules,
+      updateLocalState,
+    ]
   );
 
   // US-10: Receptionist same-day no-show revert with mandatory reason
@@ -1626,13 +2246,19 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Kötelező legalább 5 karakteres indoklást megadni.' };
       }
 
-      if (backendMode === 'supabase' && supabase) {
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
         try {
           const res = await revertNoShowSupabase(bookingId, cleanReason);
           await loadSupabaseForUser(currentUser.id);
           return { ok: true, data: res };
         } catch (err) {
-          return { ok: false, error: err instanceof Error ? err.message : 'Visszavonási hiba.' };
+          if (!isOfflineOrNetworkError(err)) {
+            return { ok: false, error: err instanceof Error ? err.message : 'Visszavonási hiba.' };
+          }
+          markOffline();
         }
       }
 
@@ -1709,9 +2335,33 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'revert_no_show',
+          bookingId,
+          reason: cleanReason,
+        });
+        return {
+          ok: true,
+          data: { restoredPoints: restorePoints, newStatus },
+          queuedOffline: true,
+        };
+      }
+
       return { ok: true, data: { restoredPoints: restorePoints, newStatus } };
     },
-    [backendMode, currentUser, loadSupabaseForUser, state.bookings, state.courts, state.scoringRules, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      loadSupabaseForUser,
+      markOffline,
+      state.bookings,
+      state.courts,
+      state.scoringRules,
+      updateLocalState,
+    ]
   );
 
   // US-14: Manager Scoring Rules configuration
@@ -1723,6 +2373,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const err = validateScoringRules(rules);
       if (err) return { ok: false, error: err };
 
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
       const normalized: ScoringRules = {
         noShowPenalty: Math.round(rules.noShowPenalty),
         lateCancelPenalty: Math.round(rules.lateCancelPenalty),
@@ -1732,13 +2385,16 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
 
-      if (backendMode === 'supabase' && supabase) {
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
         try {
           await updateScoringRulesWithSupabase(normalized);
           await loadSupabaseForUser(currentUser.id);
           return { ok: true };
         } catch (e) {
-          return { ok: false, error: e instanceof Error ? e.message : 'Mentési hiba.' };
+          if (!isOfflineOrNetworkError(e)) {
+            return { ok: false, error: e instanceof Error ? e.message : 'Mentési hiba.' };
+          }
+          markOffline();
         }
       }
 
@@ -1746,9 +2402,26 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         scoringRules: normalized,
       }));
+
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'update_scoring_rules',
+          rules: normalized,
+        });
+        return { ok: true, queuedOffline: true };
+      }
+
       return { ok: true };
     },
-    [backendMode, currentUser, loadSupabaseForUser, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      loadSupabaseForUser,
+      markOffline,
+      updateLocalState,
+    ]
   );
 
   const updateCenterSettings = useCallback(
@@ -1760,34 +2433,70 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'A sportközpont neve és címe kötelező.' };
       }
 
-      if (backendMode === 'supabase' && supabase) {
-        const { error } = await supabase
-          .from('sport_center_settings')
-          .update({
-            name: settings.name.trim(),
-            address: settings.address.trim(),
-            latitude: Number(settings.latitude) || state.center.latitude,
-            longitude: Number(settings.longitude) || state.center.longitude,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', 1);
-        if (error) return { ok: false, error: error.message };
-        await loadSupabaseForUser(currentUser.id);
-        return { ok: true };
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      const normalizedSettings: SportCenterSettings = {
+        name: settings.name.trim(),
+        address: settings.address.trim(),
+        latitude: Number(settings.latitude) || state.center.latitude,
+        longitude: Number(settings.longitude) || state.center.longitude,
+      };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        try {
+          const { error } = await supabase
+            .from('sport_center_settings')
+            .update({
+              name: normalizedSettings.name,
+              address: normalizedSettings.address,
+              latitude: normalizedSettings.latitude,
+              longitude: normalizedSettings.longitude,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', 1);
+          if (error) {
+            if (!isOfflineOrNetworkError(error)) {
+              return { ok: false, error: error.message };
+            }
+            markOffline();
+          } else {
+            await loadSupabaseForUser(currentUser.id);
+            return { ok: true };
+          }
+        } catch (err) {
+          if (!isOfflineOrNetworkError(err)) {
+            return { ok: false, error: err instanceof Error ? err.message : 'Mentési hiba.' };
+          }
+          markOffline();
+        }
       }
 
       updateLocalState((prev) => ({
         ...prev,
-        center: {
-          name: settings.name.trim(),
-          address: settings.address.trim(),
-          latitude: Number(settings.latitude) || prev.center.latitude,
-          longitude: Number(settings.longitude) || prev.center.longitude,
-        },
+        center: normalizedSettings,
       }));
+
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'update_center_settings',
+          settings: normalizedSettings,
+        });
+        return { ok: true, queuedOffline: true };
+      }
+
       return { ok: true };
     },
-    [backendMode, currentUser, loadSupabaseForUser, state.center, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      loadSupabaseForUser,
+      markOffline,
+      state.center,
+      updateLocalState,
+    ]
   );
 
   const validateCourtInput = (input: CourtInput): string | null => {
@@ -1812,24 +2521,41 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const err = validateCourtInput(input);
       if (err) return { ok: false, error: err };
 
-      if (backendMode === 'supabase' && supabase) {
-        const { error } = await supabase.from('courts').insert({
-          name: input.name.trim(),
-          sport: input.sport,
-          hourly_rate: Math.round(input.hourlyRate),
-          open_hour: Math.round(input.openHour),
-          close_hour: Math.round(input.closeHour),
-          recommended_capacity: Math.round(input.recommendedCapacity),
-          parent_court_id: input.parentCourtId || null,
-          is_divisible_parent: Boolean(input.isDivisibleParent && !input.parentCourtId),
-        });
-        if (error) return { ok: false, error: error.message };
-        await loadSupabaseForUser(currentUser.id);
-        return { ok: true };
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        try {
+          const { error } = await supabase.from('courts').insert({
+            name: input.name.trim(),
+            sport: input.sport,
+            hourly_rate: Math.round(input.hourlyRate),
+            open_hour: Math.round(input.openHour),
+            close_hour: Math.round(input.closeHour),
+            recommended_capacity: Math.round(input.recommendedCapacity),
+            parent_court_id: input.parentCourtId || null,
+            is_divisible_parent: Boolean(input.isDivisibleParent && !input.parentCourtId),
+          });
+          if (error) {
+            if (!isOfflineOrNetworkError(error)) {
+              return { ok: false, error: error.message };
+            }
+            markOffline();
+          } else {
+            await loadSupabaseForUser(currentUser.id);
+            return { ok: true };
+          }
+        } catch (e) {
+          if (!isOfflineOrNetworkError(e)) {
+            return { ok: false, error: e instanceof Error ? e.message : 'Létrehozási hiba.' };
+          }
+          markOffline();
+        }
       }
 
+      const tempCourtId = backendMode === 'supabase' ? makeOfflineTempId('court') : makeId('court');
       const newCourt: Court = {
-        id: makeId('court'),
+        id: tempCourtId,
         name: input.name.trim(),
         sport: input.sport,
         hourlyRate: Math.round(input.hourlyRate),
@@ -1841,9 +2567,27 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       updateLocalState((prev) => ({ ...prev, courts: [...prev.courts, newCourt] }));
+
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'create_court',
+          input,
+          tempCourtId,
+        });
+        return { ok: true, queuedOffline: true };
+      }
+
       return { ok: true };
     },
-    [backendMode, currentUser, loadSupabaseForUser, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      loadSupabaseForUser,
+      markOffline,
+      updateLocalState,
+    ]
   );
 
   const updateCourt = useCallback(
@@ -1857,23 +2601,39 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Egy pálya nem lehet önmaga szülőterme.' };
       }
 
-      if (backendMode === 'supabase' && supabase) {
-        const { error } = await supabase
-          .from('courts')
-          .update({
-            name: input.name.trim(),
-            sport: input.sport,
-            hourly_rate: Math.round(input.hourlyRate),
-            open_hour: Math.round(input.openHour),
-            close_hour: Math.round(input.closeHour),
-            recommended_capacity: Math.round(input.recommendedCapacity),
-            parent_court_id: input.parentCourtId || null,
-            is_divisible_parent: Boolean(input.isDivisibleParent && !input.parentCourtId),
-          })
-          .eq('id', courtId);
-        if (error) return { ok: false, error: error.message };
-        await loadSupabaseForUser(currentUser.id);
-        return { ok: true };
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        try {
+          const { error } = await supabase
+            .from('courts')
+            .update({
+              name: input.name.trim(),
+              sport: input.sport,
+              hourly_rate: Math.round(input.hourlyRate),
+              open_hour: Math.round(input.openHour),
+              close_hour: Math.round(input.closeHour),
+              recommended_capacity: Math.round(input.recommendedCapacity),
+              parent_court_id: input.parentCourtId || null,
+              is_divisible_parent: Boolean(input.isDivisibleParent && !input.parentCourtId),
+            })
+            .eq('id', courtId);
+          if (error) {
+            if (!isOfflineOrNetworkError(error)) {
+              return { ok: false, error: error.message };
+            }
+            markOffline();
+          } else {
+            await loadSupabaseForUser(currentUser.id);
+            return { ok: true };
+          }
+        } catch (e) {
+          if (!isOfflineOrNetworkError(e)) {
+            return { ok: false, error: e instanceof Error ? e.message : 'Módosítási hiba.' };
+          }
+          markOffline();
+        }
       }
 
       updateLocalState((prev) => ({
@@ -1894,9 +2654,27 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
             : c
         ),
       }));
+
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'update_court',
+          courtId,
+          input,
+        });
+        return { ok: true, queuedOffline: true };
+      }
+
       return { ok: true };
     },
-    [backendMode, currentUser, loadSupabaseForUser, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      loadSupabaseForUser,
+      markOffline,
+      updateLocalState,
+    ]
   );
 
   const getAffectedBookingsForCourtDeletion = useCallback(
@@ -1914,16 +2692,32 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Csak vezető törölhet pályát.' };
       }
 
-      if (backendMode === 'supabase' && supabase) {
-        const { data, error } = await supabase.rpc('delete_palyapont_court', {
-          p_court_id: courtId,
-        });
-        if (error) return { ok: false, error: error.message };
-        await loadSupabaseForUser(currentUser.id);
-        const cancelledCount = Number(
-          (data as { cancelled_count?: number } | null)?.cancelled_count ?? 0
-        );
-        return { ok: true, data: { cancelledCount } };
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        try {
+          const { data, error } = await supabase.rpc('delete_palyapont_court', {
+            p_court_id: courtId,
+          });
+          if (error) {
+            if (!isOfflineOrNetworkError(error)) {
+              return { ok: false, error: error.message };
+            }
+            markOffline();
+          } else {
+            await loadSupabaseForUser(currentUser.id);
+            const cancelledCount = Number(
+              (data as { cancelled_count?: number } | null)?.cancelled_count ?? 0
+            );
+            return { ok: true, data: { cancelledCount } };
+          }
+        } catch (e) {
+          if (!isOfflineOrNetworkError(e)) {
+            return { ok: false, error: e instanceof Error ? e.message : 'Törlési hiba.' };
+          }
+          markOffline();
+        }
       }
 
       const affected = getAffectedBookingsForCourtDeletion(courtId);
@@ -1956,13 +2750,25 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           notifications: [...prev.notifications, ...nextNotifications],
         };
       });
+
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'delete_court',
+          courtId,
+        });
+        return { ok: true, data: { cancelledCount: affected.length }, queuedOffline: true };
+      }
+
       return { ok: true, data: { cancelledCount: affected.length } };
     },
     [
       backendMode,
       currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
       getAffectedBookingsForCourtDeletion,
       loadSupabaseForUser,
+      markOffline,
       updateLocalState,
     ]
   );
@@ -1994,27 +2800,45 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'Add meg a lezárás indokát.' };
       }
 
-      if (backendMode === 'supabase' && supabase) {
-        const { data, error } = await supabase.rpc('create_palyapont_closure', {
-          p_court_id: courtId,
-          p_start_date: startDate,
-          p_end_date: endDate,
-          p_reason: reason.trim(),
-        });
-        if (error) return { ok: false, error: error.message };
-        await loadSupabaseForUser(currentUser.id);
-        const cancelledCount = Number(
-          (data as { cancelled_count?: number } | null)?.cancelled_count ?? 0
-        );
-        return { ok: true, data: { cancelledCount } };
+      const offlineBlocked = ensureOfflineWritable();
+      if (offlineBlocked) return { ok: false, error: offlineBlocked };
+
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        try {
+          const { data, error } = await supabase.rpc('create_palyapont_closure', {
+            p_court_id: courtId,
+            p_start_date: startDate,
+            p_end_date: endDate,
+            p_reason: reason.trim(),
+          });
+          if (error) {
+            if (!isOfflineOrNetworkError(error)) {
+              return { ok: false, error: error.message };
+            }
+            markOffline();
+          } else {
+            await loadSupabaseForUser(currentUser.id);
+            const cancelledCount = Number(
+              (data as { cancelled_count?: number } | null)?.cancelled_count ?? 0
+            );
+            return { ok: true, data: { cancelledCount } };
+          }
+        } catch (e) {
+          if (!isOfflineOrNetworkError(e)) {
+            return { ok: false, error: e instanceof Error ? e.message : 'Lezárási hiba.' };
+          }
+          markOffline();
+        }
       }
 
       const affected = getAffectedBookingsForClosure(courtId, startDate, endDate);
       const nowIso = new Date().toISOString();
       const targetCourt = state.courts.find((c) => c.id === courtId);
 
+      const tempClosureId =
+        backendMode === 'supabase' ? makeOfflineTempId('closure') : makeId('closure');
       const newClosure: CourtClosure = {
-        id: makeId('closure'),
+        id: tempClosureId,
         courtId,
         startDate,
         endDate,
@@ -2047,13 +2871,29 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           notifications: [...prev.notifications, ...nextNotifications],
         };
       });
+
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'create_closure',
+          courtId,
+          startDate,
+          endDate,
+          reason: reason.trim(),
+          tempClosureId,
+        });
+        return { ok: true, data: { cancelledCount: affected.length }, queuedOffline: true };
+      }
+
       return { ok: true, data: { cancelledCount: affected.length } };
     },
     [
       backendMode,
       currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
       getAffectedBookingsForClosure,
       loadSupabaseForUser,
+      markOffline,
       state.courts,
       updateLocalState,
     ]
@@ -2062,34 +2902,67 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const removeClosure = useCallback(
     async (closureId: string) => {
       if (currentUser?.role !== 'manager') return;
-      if (backendMode === 'supabase' && supabase) {
-        await supabase.from('court_closures').delete().eq('id', closureId);
-        await loadSupabaseForUser(currentUser.id);
-        return;
+      if (ensureOfflineWritable()) return;
+      if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+        try {
+          const { error } = await supabase.from('court_closures').delete().eq('id', closureId);
+          if (!error) {
+            await loadSupabaseForUser(currentUser.id);
+            return;
+          }
+          if (!isOfflineOrNetworkError(error)) return;
+          markOffline();
+        } catch (e) {
+          if (!isOfflineOrNetworkError(e)) return;
+          markOffline();
+        }
       }
       updateLocalState((prev) => ({
         ...prev,
         closures: prev.closures.filter((cl) => cl.id !== closureId),
       }));
+      if (backendMode === 'supabase') {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'remove_closure',
+          closureId,
+        });
+      }
     },
-    [backendMode, currentUser, loadSupabaseForUser, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      loadSupabaseForUser,
+      markOffline,
+      updateLocalState,
+    ]
   );
 
   const markNotificationRead = useCallback(
     async (notificationId: string) => {
-      if (backendMode === 'supabase' && supabase && currentUser) {
-        await supabase
-          .from('notifications')
-          .update({ read: true })
-          .eq('id', notificationId)
-          .eq('user_id', currentUser.id);
-        setState((prev) => ({
-          ...prev,
-          notifications: prev.notifications.map((n) =>
-            n.id === notificationId ? { ...n, read: true } : n
-          ),
-        }));
-        return;
+      if (backendMode === 'supabase' && supabase && currentUser && isOnlineRef.current) {
+        try {
+          const { error } = await supabase
+            .from('notifications')
+            .update({ read: true })
+            .eq('id', notificationId)
+            .eq('user_id', currentUser.id);
+          if (!error) {
+            updateLocalState((prev) => ({
+              ...prev,
+              notifications: prev.notifications.map((n) =>
+                n.id === notificationId ? { ...n, read: true } : n
+              ),
+            }));
+            return;
+          }
+          if (!isOfflineOrNetworkError(error)) return;
+          markOffline();
+        } catch (e) {
+          if (!isOfflineOrNetworkError(e)) return;
+          markOffline();
+        }
       }
       updateLocalState((prev) => ({
         ...prev,
@@ -2097,25 +2970,47 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           n.id === notificationId ? { ...n, read: true } : n
         ),
       }));
+      if (backendMode === 'supabase' && currentUser && !ensureOfflineWritable()) {
+        await enqueueOfflineMutation(currentUser.id, {
+          type: 'mark_notification_read',
+          notificationId,
+        });
+      }
     },
-    [backendMode, currentUser, updateLocalState]
+    [
+      backendMode,
+      currentUser,
+      enqueueOfflineMutation,
+      ensureOfflineWritable,
+      markOffline,
+      updateLocalState,
+    ]
   );
 
   const markAllNotificationsRead = useCallback(async () => {
     if (!currentUser) return;
-    if (backendMode === 'supabase' && supabase) {
-      await supabase
-        .from('notifications')
-        .update({ read: true })
-        .eq('user_id', currentUser.id)
-        .eq('read', false);
-      setState((prev) => ({
-        ...prev,
-        notifications: prev.notifications.map((n) =>
-          n.userId === currentUser.id ? { ...n, read: true } : n
-        ),
-      }));
-      return;
+    if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
+      try {
+        const { error } = await supabase
+          .from('notifications')
+          .update({ read: true })
+          .eq('user_id', currentUser.id)
+          .eq('read', false);
+        if (!error) {
+          updateLocalState((prev) => ({
+            ...prev,
+            notifications: prev.notifications.map((n) =>
+              n.userId === currentUser.id ? { ...n, read: true } : n
+            ),
+          }));
+          return;
+        }
+        if (!isOfflineOrNetworkError(error)) return;
+        markOffline();
+      } catch (e) {
+        if (!isOfflineOrNetworkError(e)) return;
+        markOffline();
+      }
     }
     updateLocalState((prev) => ({
       ...prev,
@@ -2123,7 +3018,19 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         n.userId === currentUser.id ? { ...n, read: true } : n
       ),
     }));
-  }, [backendMode, currentUser, updateLocalState]);
+    if (backendMode === 'supabase' && !ensureOfflineWritable()) {
+      await enqueueOfflineMutation(currentUser.id, {
+        type: 'mark_all_notifications_read',
+      });
+    }
+  }, [
+    backendMode,
+    currentUser,
+    enqueueOfflineMutation,
+    ensureOfflineWritable,
+    markOffline,
+    updateLocalState,
+  ]);
 
   const resetDemoData = useCallback(async () => {
     if (backendMode === 'supabase') return;
@@ -2138,6 +3045,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         isHydrated,
         backendMode,
         syncError,
+        isOnline,
+        isUsingOfflineCache,
+        isOfflineCacheExpired,
+        offlineCacheExpiresAt,
+        pendingSyncCount,
+        isSyncing,
+        syncNotice,
+        dismissSyncNotice,
+        syncNow,
         state,
         currentUser,
         unreadNotificationsCount,

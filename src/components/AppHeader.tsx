@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   Modal,
@@ -35,6 +36,16 @@ export function AppHeader() {
   const isCompact = width < 430;
   const { palette, isDark } = useAppPalette();
   const {
+    backendMode,
+    isOnline,
+    isUsingOfflineCache,
+    isOfflineCacheExpired,
+    offlineCacheExpiresAt,
+    pendingSyncCount,
+    isSyncing,
+    syncNotice,
+    dismissSyncNotice,
+    syncNow,
     state,
     currentUser,
     userNotifications,
@@ -44,6 +55,13 @@ export function AppHeader() {
     setThemePreference,
   } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (isOnline || !offlineCacheExpiresAt) return;
+    const id = setInterval(() => setNowMs(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, [isOnline, offlineCacheExpiresAt]);
 
   const sheetAnim = useRef(new Animated.Value(0)).current;
 
@@ -76,6 +94,102 @@ export function AppHeader() {
     inputRange: [0, 1],
     outputRange: [48, 0],
   });
+
+  const formatCacheRemaining = (): string | null => {
+    if (!offlineCacheExpiresAt) return null;
+    const ms = Date.parse(offlineCacheExpiresAt) - nowMs;
+    if (!Number.isFinite(ms) || ms <= 0) return null;
+    const hours = Math.floor(ms / (60 * 60 * 1000));
+    if (hours >= 1) return `még ${hours} óráig`;
+    const mins = Math.max(1, Math.ceil(ms / (60 * 1000)));
+    return `még ${mins} percig`;
+  };
+
+  type BannerConfig = {
+    bg: string;
+    border: string;
+    fg: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    text: string;
+    actionLabel?: string;
+    onAction?: () => void;
+    dismissable?: boolean;
+    loading?: boolean;
+  };
+
+  const statusBanner: BannerConfig | null = (() => {
+    if (isSyncing) {
+      return {
+        bg: palette.primarySoft,
+        border: palette.freeBorder,
+        fg: palette.primaryText,
+        icon: 'sync-outline',
+        text: `Szinkronizálás a szerverrel (${pendingSyncCount} függő művelet)...`,
+        loading: true,
+      };
+    }
+    if (!isOnline) {
+      if (backendMode === 'supabase' && isOfflineCacheExpired) {
+        return {
+          bg: palette.dangerSoft,
+          border: palette.conflictBorder,
+          fg: palette.dangerText,
+          icon: 'cloud-offline-outline',
+          text: 'Az offline gyorsítótár lejárt (24 óra). Csatlakozz az internethez.',
+          actionLabel: 'Újra',
+          onAction: syncNow,
+        };
+      }
+      if (backendMode === 'supabase') {
+        const rem = formatCacheRemaining();
+        const suffix = rem ? ` (${rem})` : '';
+        return {
+          bg: palette.warningSoft,
+          border: palette.closedBorder,
+          fg: palette.closedText,
+          icon: 'cloud-offline-outline',
+          text:
+            pendingSyncCount > 0
+              ? `Offline mód • ${pendingSyncCount} művelet vár szinkronizálásra${suffix}`
+              : isUsingOfflineCache
+                ? `Offline mód – gyorsítótárazott adatok${suffix}`
+                : 'Offline mód – nincs internetkapcsolat',
+          actionLabel: 'Frissítés',
+          onAction: syncNow,
+        };
+      }
+      return {
+        bg: palette.warningSoft,
+        border: palette.closedBorder,
+        fg: palette.closedText,
+        icon: 'cloud-offline-outline',
+        text: 'Offline mód – helyi adattárolás aktív',
+      };
+    }
+    if (backendMode === 'supabase' && pendingSyncCount > 0) {
+      return {
+        bg: palette.primarySoft,
+        border: palette.freeBorder,
+        fg: palette.primaryText,
+        icon: 'cloud-upload-outline',
+        text: `${pendingSyncCount} függő művelet vár szinkronizálásra`,
+        actionLabel: 'Szinkronizálás',
+        onAction: syncNow,
+      };
+    }
+    if (syncNotice) {
+      const isWarn = syncNotice.tone === 'warning';
+      return {
+        bg: isWarn ? palette.warningSoft : palette.successSoft,
+        border: isWarn ? palette.closedBorder : palette.freeBorder,
+        fg: isWarn ? palette.closedText : palette.primaryText,
+        icon: isWarn ? 'alert-circle-outline' : 'cloud-done-outline',
+        text: syncNotice.message,
+        dismissable: true,
+      };
+    }
+    return null;
+  })();
 
   return (
     <>
@@ -209,6 +323,52 @@ export function AppHeader() {
             ) : null}
           </View>
         </View>
+
+        {statusBanner ? (
+          <View
+            accessibilityRole="status"
+            accessibilityLiveRegion="polite"
+            style={[
+              styles.offlineStrip,
+              {
+                backgroundColor: statusBanner.bg,
+                borderColor: statusBanner.border,
+              },
+            ]}>
+            {statusBanner.loading ? (
+              <ActivityIndicator size="small" color={statusBanner.fg} />
+            ) : (
+              <Ionicons name={statusBanner.icon} size={15} color={statusBanner.fg} />
+            )}
+            <Text style={[styles.offlineText, { color: statusBanner.fg }]} numberOfLines={2}>
+              {statusBanner.text}
+            </Text>
+            {statusBanner.actionLabel && statusBanner.onAction ? (
+              <Pressable
+                onPress={statusBanner.onAction}
+                hitSlop={6}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.offlineActionBtn,
+                  { borderColor: statusBanner.border, opacity: pressed ? 0.7 : 1 },
+                ]}>
+                <Text style={[styles.offlineActionText, { color: statusBanner.fg }]}>
+                  {statusBanner.actionLabel}
+                </Text>
+              </Pressable>
+            ) : null}
+            {statusBanner.dismissable ? (
+              <Pressable
+                onPress={dismissSyncNotice}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Értesítés bezárása"
+                style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                <Ionicons name="close" size={16} color={statusBanner.fg} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       <Modal
@@ -546,5 +706,34 @@ const styles = StyleSheet.create({
   notifTime: {
     fontSize: 12,
     marginTop: 2,
+  },
+  offlineStrip: {
+    maxWidth: 1000,
+    width: '100%',
+    alignSelf: 'center',
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  offlineText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+  },
+  offlineActionBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  offlineActionText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

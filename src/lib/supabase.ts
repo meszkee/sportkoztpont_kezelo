@@ -63,3 +63,27 @@ if (supabase && Platform.OS !== 'web') {
     }
   });
 }
+
+export async function probeSupabaseReachability(timeoutMs = 4000): Promise<boolean> {
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+  if (!isSupabaseConfigured || !supabaseUrl || !supabaseKey) {
+    return false;
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/sport_center_settings?select=id&limit=1`, {
+      method: 'GET',
+      headers: { apikey: supabaseKey },
+      signal: controller?.signal,
+    });
+    return res.status > 0;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
