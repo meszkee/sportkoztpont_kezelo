@@ -59,6 +59,12 @@
         "projectId": "5dd81dc1-b5d1-4291-98d4-93f91fb77032"
       }
     },
-    "owner": "mes7ke"
+    "owner": "mes7ke",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/5dd81dc1-b5d1-4291-98d4-93f91fb77032"
+    }
   }
 }
