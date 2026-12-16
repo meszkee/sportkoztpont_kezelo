@@ -20,8 +20,10 @@ import {
 import { DEFAULT_SCORING_RULES } from '@/utils/attendanceRules';
 import { toDateKey } from '@/utils/bookingRules';
 import { normalizeEmail, normalizePhone } from '@/utils/crypto';
+import { INACTIVE_MESSAGE } from '@/utils/accounts';
 
 export interface SupabaseHydratedPayload {
+  waitlistOffers: import('@/types/domain').WaitlistOffer[];
   center: SportCenterSettings;
   scoringRules: ScoringRules;
   currentUser: User;
@@ -87,7 +89,9 @@ interface DbClosureRow {
 interface DbBookingRow {
   id: string;
   court_id: string;
-  user_id: string;
+  user_id: string | null;
+  guest_phone?: string | null;
+  recorded_by?: string | null;
   user_name: string;
   booking_date: string;
   booking_hour: number;
@@ -178,7 +182,9 @@ function mapBooking(row: DbBookingRow): Booking {
   return {
     id: row.id,
     courtId: row.court_id,
-    userId: row.user_id,
+    userId: row.user_id ?? '',
+    guestPhone: row.guest_phone ?? undefined,
+    recordedBy: row.recorded_by ?? undefined,
     userName: row.user_name,
     date: row.booking_date,
     hour: row.booking_hour,
@@ -281,6 +287,7 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     participantsRes,
     auditLogsRes,
     busySlotsRes,
+    holdsRes,
     notifsRes,
   ] = await Promise.all([
     supabase
@@ -320,7 +327,7 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     supabase
       .from('bookings')
       .select(
-        'id, court_id, user_id, user_name, booking_date, booking_hour, participants_count, total_price, status, invite_token, checked_in_count, attendance_bonus_awarded, no_show_penalty_applied, no_show_reverted_at, no_show_revert_reason, no_show_reverted_by, completed_at, created_at, cancelled_at'
+        'id, court_id, user_id, user_name, guest_phone, recorded_by, booking_date, booking_hour, participants_count, total_price, status, invite_token, checked_in_count, attendance_bonus_awarded, no_show_penalty_applied, no_show_reverted_at, no_show_revert_reason, no_show_reverted_by, completed_at, created_at, cancelled_at'
       )
       .order('booking_date', { ascending: true }),
     supabase
@@ -338,6 +345,7 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
       p_start_date: toDateKey(today),
       p_end_date: toDateKey(endDate),
     }),
+    supabase.rpc('calendar_waitlist_holds'),
     supabase
       .from('notifications')
       .select('id, user_id, title, message, type, read, created_at')
@@ -354,7 +362,7 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
 
   const profileRow = profileRes.data as DbProfileRow;
   if (!profileRow.is_active) {
-    throw new Error('Ez a felhasználói fiók inaktív vagy tiltva van.');
+    throw new Error(INACTIVE_MESSAGE);
   }
 
   const pointHistory: PointEvent[] = ((pointEventsRes.data ?? []) as DbPointEventRow[]).map(
@@ -435,6 +443,13 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     courts: ((courtsRes.data ?? []) as DbCourtRow[]).map(mapCourt),
     closures: ((closuresRes.data ?? []) as DbClosureRow[]).map(mapClosure),
     bookings: mergedBookings,
+    waitlistOffers: (holdsRes.data ?? []).map((row: {
+      slot_key: string; court_id: string; booking_date: string; booking_hour: number;
+      is_mine: boolean; expires_at: string;
+    }) => ({
+      bookingId: row.slot_key, courtId: row.court_id, date: row.booking_date, hour: row.booking_hour,
+      userId: row.is_mine ? userId : '__hold__', expiresAt: Date.parse(row.expires_at),
+    })),
     participants: ((participantsRes.data ?? []) as DbParticipantRow[]).map(mapParticipant),
     auditLogs: ((auditLogsRes.data ?? []) as DbAuditLogRow[]).map(mapAuditLog),
     notifications: ((notifsRes.data ?? []) as DbNotificationRow[]).map(mapNotification),

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 
 import { ClosureModal } from '@/components/ClosureModal';
+import { AccountManagement } from '@/components/AccountManagement';
 import { CourtFormModal } from '@/components/CourtFormModal';
 import { AnimatedPressable, FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import { NightBackground } from '@/components/night/NightBackground';
@@ -105,7 +106,7 @@ export default function ManagerAdminScreen() {
     return () => clearTimeout(t);
   }, [feedback]);
 
-  if (currentUser?.role !== 'manager') {
+  if (currentUser?.role !== 'manager' || currentUser.isActive === false) {
     return (
       <View style={[styles.centerWrap, { backgroundColor: palette.canvas }]}>
         <IOSGroupedCard style={styles.lockCard}>
@@ -295,6 +296,8 @@ export default function ManagerAdminScreen() {
           </FadeSlideIn>
 
           {feedback ? <IOSBanner tone="info" icon="checkmark-circle" text={feedback} /> : null}
+
+          <AccountManagement />
 
           {/* Courts List */}
           <View>

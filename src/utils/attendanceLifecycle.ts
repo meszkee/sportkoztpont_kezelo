@@ -66,7 +66,7 @@ export function runLocalAttendanceLifecycle(
     ) {
       changed = true;
       noShowCount += 1;
-      const penalty = rules.noShowPenalty;
+      const penalty = booking.guestPhone ? 0 : rules.noShowPenalty;
 
       if (penalty > 0) {
         const list = pointDeltasByUser.get(booking.userId) ?? [];
@@ -78,7 +78,7 @@ export function runLocalAttendanceLifecycle(
         pointDeltasByUser.set(booking.userId, list);
       }
 
-      newNotifications.push({
+      if (!booking.guestPhone) newNotifications.push({
         id: makeLifecycleId('notif'),
         userId: booking.userId,
         title: `Automatikus no-show (−${penalty} pont)`,
@@ -110,7 +110,7 @@ export function runLocalAttendanceLifecycle(
       const endIso = endDate.toISOString();
       checkedOutBookingEnds.set(booking.id, endIso);
 
-      if (!booking.attendanceBonusAwarded && rules.attendanceBonus > 0) {
+      if (!booking.guestPhone && !booking.attendanceBonusAwarded && rules.attendanceBonus > 0) {
         const list = pointDeltasByUser.get(booking.userId) ?? [];
         list.push({
           delta: rules.attendanceBonus,

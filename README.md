@@ -40,3 +40,30 @@ Expo (React Native + Web) alkalmazás a **PályaPont** sportközpont-foglaló re
    npm test
    ```
    Webes nézethez válaszd a `w` opciót vagy futtasd az `npm run web` parancsot.
+
+## Sprint 3 – helyi indítás és bemutató
+
+Friss telepítéshez Node.js 24 vagy újabb mellett futtasd az `npm ci`, majd az `npm run web` parancsot. Supabase beállítása nélkül a demóadatok az adott böngészőben maradnak. Minden szerepet ugyanabban a böngészőben, ugyanazon a címen próbálj ki. A mintaidőpontok az első indításhoz viszonyított napokra esnek.
+
+### Demóforgatókönyv
+
+1. A Kezdjük gomb után lépj be Kovács Benceként. A Kosár A pálya holnapi 18 órás időpontján válaszd a Várólistára gombot. Az első jelentkező az 1. helyet látja.
+2. A Profil lapon jelentkezz ki. Szabó Márk fiókjában mondd le ugyanezt a foglalást. Bence naptárában nyisd meg az ajánlatot, majd erősítsd meg a foglalást. A várakozási idő legfeljebb 30 perc. A 18 órás időpontnál a várólista aznap 16 órakor lezárul. A helyi demó az alkalmazáson belül értesít.
+3. Tóth Anna napi nézetében nyisd meg a Telefonos foglalást. A 06301112233 szám Kovács Bencéhez tartozik. A 06301234567 számhoz adj meg vendégnevet, majd válassz szabad órát. Ellenőrizd az időrendet és a kézi beléptetést. A második igazolatlan távolmaradás után vendégként már nem foglalható új időpont ugyanarra a számra.
+4. Dr. Nagy Eszter fiókjában a Pályák lapon nyisd ki a Felhasználók részt. Keress rá egy játékosra, ellenőrizd az indoklásos tiltást és az újbóli aktiválást. Tesztfiókkal mutasd be az új dolgozó felvételét és inaktiválását.
+5. A Kimutatások lapon válts napi és heti nézet között. Szűrj kosárlabdára, majd pályára. Hasonlítsd össze az óraszámokat a táblázattal. A kihasználtság nevezőjéből kiesnek a lezárások és az osztható terem miatt elérhetetlen órák.
+
+### Ellenőrzés
+
+- `npm test` futtatja a helyi szabályteszteket és a két Edge Function ellenőrzését szimulált szolgáltatásokkal.
+- `npm run test:db` új, memóriában futó PostgreSQL-adatbázisba tölti a migrációkat. Az Auth felületét helyi tesztadatok helyettesítik. A teszt valódi adatbázisszerepekkel ellenőrzi a jogosultságokat, a várólistát, a foglalási ütközéseket és a kimutatásokat.
+- `npx tsc --noEmit` ellenőrzi az alkalmazás típusait.
+
+### Supabase telepítése
+
+A Sprint 1 leírását követően **az összes még hiányzó migrációt** alkalmazd időrendben a supabase/migrations mappából. A csatolt Supabase-projektnél erre a `supabase db push` használható. A kliensbe kizárólag a projekt URL-je és a publikálható kulcs kerüljön.
+
+- Telepítsd a `create-staff` függvényt a `supabase functions deploy create-staff` paranccsal. Az első aktív vezetőt a projekt tulajdonosa jelöli ki a Supabase-ben. A függvény a bejelentkezett vezető szerepét és aktív státuszát is ellenőrzi.
+- A levélküldéshez a Supabase Edge Functions titkai közé kerüljön a `RESEND_API_KEY`, a hitelesített feladót tartalmazó `WAITLIST_FROM` és egy véletlenszerű, legalább 32 bájtos `WAITLIST_CRON_SECRET`. Telepítéshez használd a `supabase functions deploy waitlist-mail --no-verify-jwt` parancsot. A függvény saját ütemezési titkot ellenőriz.
+- A Supabase Vaultban a `palyapont_url` a projekt HTTPS-címe záró perjel nélkül, a `palyapont_waitlist_secret` értéke azonos a WAITLIST_CRON_SECRET értékével. Futtasd a `supabase/setup/waitlist-jobs.sql` fájlt a SQL Editorban. A két, egyenként percenként futó feladat gondoskodik az ajánlatok továbbadásáról és az e-mailekről. Sikertelen küldés után két perc múlva lehetséges az újrapróbálás.
+- Élesítés előtt tesztprojektben ellenőrizd a valódi regisztrációt, az e-mail megérkezését és a tesztdolgozó belépését. A helymeghatározást engedélyezett mobileszközön is próbáld ki.

@@ -12,6 +12,7 @@ export const TAB_ICONS: Record<string, IconPair> = {
   index: { on: 'calendar', off: 'calendar-outline' },
   bookings: { on: 'ticket', off: 'ticket-outline' },
   admin: { on: 'options', off: 'options-outline' },
+  reports: { on: 'bar-chart', off: 'bar-chart-outline' },
   profile: { on: 'person-circle', off: 'person-circle-outline' },
 };
 

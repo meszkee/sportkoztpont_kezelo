@@ -14,7 +14,7 @@ export default function TabsLayout() {
   const isStaff = currentUser?.role === 'receptionist' || currentUser?.role === 'manager';
   const hiddenTabs = [
     ...(isPlayer ? [] : ['index']),
-    ...(isManager ? [] : ['admin']),
+    ...(isManager ? [] : ['admin', 'reports']),
   ];
 
   return (
@@ -44,6 +44,13 @@ export default function TabsLayout() {
           options={{
             title: 'Pályák',
             href: isManager ? '/(tabs)/admin' : null,
+          }}
+        />
+        <Tabs.Screen
+          name="reports"
+          options={{
+            title: 'Kimutatások',
+            href: isManager ? '/(tabs)/reports' : null,
           }}
         />
         <Tabs.Screen

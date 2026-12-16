@@ -203,6 +203,9 @@ export function checkUserBookingLimit(
   restrictionThreshold = 50
 ): { allowed: boolean; reason?: string; activeCount: number } {
   const activeCount = getActiveUpcomingBookingsCount(user.id, bookings, now);
+  if (user.isActive === false) {
+    return { allowed: false, activeCount, reason: 'Letiltott fiókkal nem lehet foglalni.' };
+  }
   if (user.role !== 'player') {
     return {
       allowed: false,
