@@ -15,6 +15,8 @@ export interface User {
   phone: string;
   passwordHash: string;
   role: UserRole;
+  isActive?: boolean;
+  blockReason?: string | null;
   emailVerified: boolean;
   verificationCode?: string;
   reliabilityPoints: number;
@@ -74,6 +76,8 @@ export type CheckInMethod = 'gps' | 'manual';
 
 export interface Booking {
   id: string;
+  guestPhone?: string;
+  recordedBy?: string;
   courtId: string;
   userId: string;
   userName: string;
@@ -189,7 +193,18 @@ export interface SlotState {
   isPast?: boolean;
 }
 
+export interface WaitlistOffer {
+  bookingId: string;
+  courtId: string;
+  date: string;
+  hour: number;
+  userId: string;
+  expiresAt: number;
+}
+
 export interface PalyapontPersistedState {
+  waitlistOffers?: WaitlistOffer[];
+  waitlists?: Record<string, string[]>;
   center: SportCenterSettings;
   scoringRules: ScoringRules;
   users: User[];

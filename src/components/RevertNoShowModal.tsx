@@ -49,9 +49,7 @@ function RevertNoShowModalBody({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const points = booking.noShowPenaltyApplied && booking.noShowPenaltyApplied > 0
-    ? booking.noShowPenaltyApplied
-    : 20;
+  const points = booking.noShowPenaltyApplied ?? 20;
 
   const handleSubmit = async () => {
     const clean = reason.trim();
@@ -87,7 +85,9 @@ function RevertNoShowModalBody({
             <IOSBanner
               tone="info"
               icon="arrow-undo-outline"
-              text={`Foglaló: ${booking.userName}. A visszavonással +${points} pont jóváíródik a pontnaplójában.`}
+              text={booking.guestPhone
+                ? `A visszavonás törli ${booking.userName} ezen távolmaradását a telefonszámhoz tartozó számlálóból.`
+                : `Foglaló: ${booking.userName}. A visszavonással +${points} pont jóváíródik a pontnaplójában.`}
             />
 
             <View style={styles.chipsWrap}>

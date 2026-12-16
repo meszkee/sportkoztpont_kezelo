@@ -51,8 +51,9 @@ try {
       '--require',
       preloadPath,
       '--test',
-      path.join(outDir, '__tests__', 'sprint2Rules.test.js'),
-      path.join(outDir, '__tests__', 'offlineSync.test.js'),
+      ...fs.readdirSync(path.join(outDir, '__tests__'))
+        .filter(name => name.endsWith('.test.js'))
+        .map(name => path.join(outDir, '__tests__', name)),
     ],
     { stdio: 'inherit' }
   );

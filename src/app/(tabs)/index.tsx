@@ -13,6 +13,8 @@ import {
   View,
 } from 'react-native';
 
+import { calendarBookings } from '@/utils/waitlist';
+import { useWaitlist } from '@/hooks/useWaitlist';
 import { BookingModal } from '@/components/BookingModal';
 import { CourtBrowser } from '@/components/night/CourtBrowser';
 import { NightBackground } from '@/components/night/NightBackground';
@@ -91,6 +93,8 @@ export default function CalendarBookingScreen() {
     dateKey: string;
     hour: number;
   } | null>(null);
+  const { waitlistAction, waitlistError, now: calendarTime } = useWaitlist();
+  const visibleBookings = useMemo(() => calendarBookings(state, calendarTime), [state, calendarTime]);
   const [toast, setToast] = useState<string | null>(null);
 
   const stageAnim = useRef(new Animated.Value(1)).current;
@@ -189,27 +193,27 @@ export default function CalendarBookingScreen() {
           selectedDate,
           h,
           state.courts,
-          state.bookings,
+          visibleBookings,
           state.closures,
           currentUser?.id ?? null
         )
       );
     }
     return list;
-  }, [activeCourt, selectedDate, state.courts, state.bookings, state.closures, currentUser]);
+  }, [activeCourt, selectedDate, state.courts, visibleBookings, state.closures, currentUser]);
 
   const freeHoursByCourt = useMemo(() => {
     const map: Record<string, number[]> = {};
     for (const c of state.courts) {
       const hours: number[] = [];
       for (let h = c.openHour; h < c.closeHour; h++) {
-        const s = getSlotState(c, selectedDate, h, state.courts, state.bookings, state.closures, currentUser?.id ?? null);
+        const s = getSlotState(c, selectedDate, h, state.courts, visibleBookings, state.closures, currentUser?.id ?? null);
         if (s.kind === 'free' && !s.isPast) hours.push(h);
       }
       map[c.id] = hours;
     }
     return map;
-  }, [state.courts, selectedDate, state.bookings, state.closures, currentUser]);
+  }, [state.courts, selectedDate, visibleBookings, state.closures, currentUser]);
 
   const availableSports = useMemo(
     () => SPORT_FILTERS.map((f) => f.id).filter((id): id is SportType => id !== 'all' && state.courts.some((c) => c.sport === id)),
@@ -300,6 +304,24 @@ export default function CalendarBookingScreen() {
             />
           ) : null}
 
+          {state.waitlistOffers?.map(offer => {
+            const court = state.courts.find(c => c.id === offer.courtId);
+            if (!court || offer.userId !== currentUser?.id || offer.expiresAt <= calendarTime) return null;
+            const remaining = Math.ceil((offer.expiresAt - calendarTime) / 60000);
+            return (
+              <IOSGroupedCard key={offer.bookingId} style={{ padding: Space.md, gap: Space.sm }}>
+                <Text style={{ color: palette.primaryText, fontWeight: '700' }}>
+                  Te következel a várólistán • még {remaining} perc
+                </Text>
+                <Text style={{ color: palette.text }}>{court.name} • {offer.date} • {formatHourRange(offer.hour)}</Text>
+                <IOSButton
+                  label="Ajánlat elfogadása"
+                  onPress={() => setModalTarget({ court, dateKey: offer.date, hour: offer.hour })}
+                />
+              </IOSGroupedCard>
+            );
+          })}
+          {waitlistError ? <IOSBanner tone="danger" icon="alert-circle" text={waitlistError} /> : null}
           {toast ? <IOSBanner tone="success" icon="checkmark-circle" text={toast} /> : null}
 
           {viewMode === 'browse' ? (
@@ -418,9 +440,10 @@ export default function CalendarBookingScreen() {
 
               {bookViewMode === 'grid' ? (
                 <CourtWeekMatrix
+                  waitlistAction={waitlistAction}
                   court={activeCourt}
                   courts={state.courts}
-                  bookings={state.bookings}
+                  bookings={visibleBookings}
                   closures={state.closures}
                   currentUserId={currentUser?.id ?? null}
                   dates={dates}
@@ -437,7 +460,7 @@ export default function CalendarBookingScreen() {
                   <CourtCalendarGrid
                     court={activeCourt}
                     courts={state.courts}
-                    bookings={state.bookings}
+                    bookings={visibleBookings}
                     closures={state.closures}
                     currentUserId={currentUser?.id ?? null}
                     dates={dates}
@@ -534,6 +557,7 @@ export default function CalendarBookingScreen() {
                   ) : (
                     <View style={[styles.slotGrid, { gap: colGap }]}>
                       {visibleSlots.map((slot, idx) => {
+                        const queue = waitlistAction(slot);
                         const isBookable = slot.kind === 'free' && !slot.isPast;
 
                         let dotColor: string = palette.freeDot;
@@ -555,7 +579,7 @@ export default function CalendarBookingScreen() {
                           iconBg = palette.bookedBg;
                           fg = palette.bookedText;
                           borderCol = palette.bookedBorder;
-                          statusLabel = 'Foglalt';
+                          statusLabel = queue?.label ?? 'Foglalt';
                           icon = 'close-circle';
                         } else if (slot.kind === 'conflict_parent') {
                           dotColor = palette.conflictDot;
@@ -596,14 +620,13 @@ export default function CalendarBookingScreen() {
                             scaleFrom={0.98}
                             style={{ width: slotCardWidth }}>
                             <AnimatedPressable
-                              disabled={!isBookable}
-                              onPress={() =>
+                              disabled={!isBookable && !queue?.join}
+                              onPress={queue?.join ?? (() =>
                                 setModalTarget({
                                   court: activeCourt,
                                   dateKey: selectedDate,
                                   hour: slot.hour,
-                                })
-                              }
+                                }))}
                               accessibilityRole="button"
                               accessibilityLabel={`${formatHourRange(slot.hour)}, ${statusLabel}`}
                               style={[

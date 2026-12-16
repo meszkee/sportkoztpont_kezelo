@@ -27,6 +27,7 @@ import {
   IOSSeparator,
 } from '@/components/ios/IOSPrimitives';
 import { ParticipantsLivePanel } from '@/components/ParticipantsLivePanel';
+import { PhoneBookingForm } from '@/components/PhoneBookingForm';
 import { RevertNoShowModal } from '@/components/RevertNoShowModal';
 import { SportIcon } from '@/components/SportIcon';
 import {
@@ -57,7 +58,7 @@ import { buildInviteShareUrl, copyTextToClipboard } from '@/utils/locationServic
 
 function getReceptionDateOptions(): Array<{ dateKey: string; label: string }> {
   const base = new Date();
-  const offsets = [-1, 0, 1, 2];
+  const offsets = Array.from({ length: 15 }, (_, i) => i - 1);
   return offsets.map((off) => {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + off);
     const key = toDateKey(d);
@@ -89,6 +90,7 @@ export default function BookingsScreen() {
   const [revertTarget, setRevertTarget] = useState<Booking | null>(null);
   const [walkInBookingId, setWalkInBookingId] = useState<string | null>(null);
   const [walkInName, setWalkInName] = useState('');
+  const [phoneOpen, setPhoneOpen] = useState(false);
 
   useEffect(() => {
     if (!feedback) return;
@@ -339,6 +341,15 @@ export default function BookingsScreen() {
                 </Text>
               </View>
             ) : null}
+
+            {mode === 'reception' && booking.recordedBy && (
+              <View style={styles.metaRow}>
+                <Ionicons name="call-outline" size={15} color={palette.textMuted} />
+                <Text style={[IOSType.subhead, { color: palette.textSecondary }]}>
+                  {booking.guestPhone ? 'Vendég • +' + booking.guestPhone : 'Telefonos foglalás • Játékos'}
+                </Text>
+              </View>
+            )}
 
             {booking.noShowRevertReason ? (
               <IOSBanner
@@ -605,6 +616,19 @@ export default function BookingsScreen() {
 
           {showReceptionView ? (
             <>
+              {phoneOpen ? (
+                <PhoneBookingForm
+                  selectedDate={selectedRecDate}
+                  onClose={() => setPhoneOpen(false)}
+                  onBooked={(date, message) => {
+                    setSelectedRecDate(date);
+                    setPhoneOpen(false);
+                    setFeedback(message);
+                  }}
+                />
+              ) : (
+                <IOSButton label="Telefonos foglalás" icon="call-outline" onPress={() => setPhoneOpen(true)} />
+              )}
               {/* Receptionist KPIs */}
               <View style={styles.kpiRow}>
                 <View style={[styles.kpiTile, getGlassStyle(isDark, 'regular')]}>
@@ -644,7 +668,7 @@ export default function BookingsScreen() {
               {/* US-07: Chronological Daily Schedule */}
               <View style={styles.sectionBlock}>
                 <IOSSectionHeader title="Napi időrend" />
-                <View style={styles.datePillsRow}>
+                <ScrollView horizontal contentContainerStyle={styles.datePillsRow}>
                   {recDates.map((d) => {
                     const active = d.dateKey === selectedRecDate;
                     return (
@@ -668,7 +692,7 @@ export default function BookingsScreen() {
                       </Pressable>
                     );
                   })}
-                </View>
+                </ScrollView>
 
                 {receptionistDayBookings.length === 0 ? (
                   <IOSGroupedCard style={styles.emptySmall}>
@@ -766,7 +790,8 @@ export default function BookingsScreen() {
           const res = await revertNoShow(bookingId, reason);
           if (res.ok && res.data) {
             setFeedback(
-              `No-show visszavonva (+${res.data.restoredPoints} pont visszaírva).`
+              revertTarget?.guestPhone ? 'A vendég távolmaradását visszavontuk.'
+                : `No-show visszavonva (+${res.data.restoredPoints} pont visszaírva).`
             );
           }
           return res;

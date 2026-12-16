@@ -262,6 +262,7 @@ export function CourtCalendarGrid({
 }
 
 interface CourtWeekMatrixProps extends CourtCalendarGridProps {
+  waitlistAction: import('@/hooks/useWaitlist').WaitlistAction;
   onSelectSlot: (dateKey: string, hour: number) => void;
 }
 
@@ -274,6 +275,7 @@ export function CourtWeekMatrix({
   dates,
   selectedDate,
   onSelectDate,
+  waitlistAction,
   onSelectSlot,
 }: CourtWeekMatrixProps) {
   const { palette, isDark } = useAppPalette();
@@ -448,6 +450,7 @@ export function CourtWeekMatrix({
 
                         {visibleHours.map((h) => {
                           const slot = matrix[`${d.dateKey}:${h}`];
+                          const queue = waitlistAction(slot);
                           const isBookable = slot.kind === 'free' && !slot.isPast;
 
                           let bg: string = palette.freeBg;
@@ -466,7 +469,7 @@ export function CourtWeekMatrix({
                             bg = palette.bookedBg;
                             border = palette.bookedBorder;
                             fg = palette.bookedText;
-                            label = 'Foglalt';
+                            label = queue?.label ?? 'Foglalt';
                             icon = 'close-circle';
                           } else if (
                             slot.kind === 'conflict_parent' ||
@@ -496,8 +499,8 @@ export function CourtWeekMatrix({
                               key={h}
                               style={[styles.slotCellOuter, { borderBottomColor: palette.separator }]}>
                               <AnimatedPressable
-                                disabled={!isBookable}
-                                onPress={() => onSelectSlot(d.dateKey, h)}
+                                disabled={!isBookable && !queue?.join}
+                                onPress={queue?.join ?? (() => onSelectSlot(d.dateKey, h))}
                                 accessibilityRole="button"
                                 accessibilityLabel={`${d.dateKey} ${String(h).padStart(2, '0')}:00 ${label}`}
                                 containerStyle={{ flex: 1 }}
@@ -509,7 +512,7 @@ export function CourtWeekMatrix({
                                     opacity: slot.isPast && slot.kind === 'free' ? 0.5 : 1,
                                   },
                                 ]}>
-                                <Ionicons name={icon} size={13} color={fg} />
+                                {!queue && <Ionicons name={icon} size={13} color={fg} />}
                                 <Text style={[styles.slotCellText, { color: fg }]} numberOfLines={1}>
                                   {label}
                                 </Text>

@@ -1,3 +1,4 @@
+import { advanceWaitlists, hasWaitlistHold, joinLocalWaitlist } from '@/utils/waitlist';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, useColorScheme } from 'react-native';
@@ -35,6 +36,8 @@ import {
   User,
 } from '@/types/domain';
 import { runLocalAttendanceLifecycle } from '@/utils/attendanceLifecycle';
+import { addPhoneReservation, type PhoneReservation } from '@/utils/phoneBooking';
+import { type AccountChange, applyLocalAccountChange, INACTIVE_MESSAGE } from '@/utils/accounts';
 import {
   calculateHaversineDistanceMeters,
   canRevertNoShow,
@@ -89,11 +92,12 @@ function hydrateLocalSprint2Fields(candidate: PalyapontPersistedState): Palyapon
 
   const participants = Array.isArray(candidate.participants) ? [...candidate.participants] : [];
   for (const b of bookings) {
-    if (b.userId !== '__other_player__' && !participants.some((p) => p.bookingId === b.id && p.userId === b.userId)) {
+    if (b.userId !== '__other_player__' && !participants.some((p) => p.bookingId === b.id && p.isOrganizer)) {
       participants.push({
         id: `part-org-${b.id}`,
         bookingId: b.id,
-        userId: b.userId,
+        userId: b.userId || null,
+        guestKey: b.guestPhone ? 'phone-' + b.id : null,
         displayName: b.userName,
         isOrganizer: true,
         rsvpStatus: 'going',
@@ -126,7 +130,7 @@ async function loadPersistedLocalState(requiredUserId?: string): Promise<Palyapo
           users: mergedUsers,
         });
         if (!requiredUserId || candidate.users.some((u) => u.id === requiredUserId)) {
-          return runLocalAttendanceLifecycle(candidate).nextState;
+          return advanceWaitlists(runLocalAttendanceLifecycle(candidate).nextState, Date.now());
         }
       }
     }
@@ -195,6 +199,7 @@ interface AppStoreContextValue {
   userNotifications: AppNotification[];
 
   // Auth (US-01)
+  manageLocalAccount: (change: AccountChange) => ActionResult<{ password?: string }>;
   login: (email: string, password: string) => Promise<ActionResult<User>>;
   quickLoginDemo: (userId: string) => Promise<ActionResult<User>>;
   register: (
@@ -202,9 +207,11 @@ interface AppStoreContextValue {
   ) => Promise<ActionResult<{ email: string; verificationCode?: string; needsEmailConfirmation: boolean }>>;
   verifyEmail: (email: string, code: string) => Promise<ActionResult>;
   refreshSupabaseData: () => Promise<void>;
+  createPhoneBooking: (input: PhoneReservation) => Promise<ActionResult>;
   logout: () => Promise<void>;
 
   // Bookings (US-02)
+  enqueueLocalPlayer: (bookingId: string) => void;
   createBooking: (
     courtId: string,
     dateKey: string,
@@ -610,6 +617,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           courts: bundle.courts,
           closures: bundle.closures,
           bookings: bundle.bookings,
+          waitlistOffers: bundle.waitlistOffers,
           participants: bundle.participants,
           auditLogs: bundle.auditLogs,
           notifications: bundle.notifications,
@@ -630,6 +638,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         const msg = err instanceof Error ? err.message : 'Supabase szinkronizálási hiba.';
+        if (msg === INACTIVE_MESSAGE) {
+          await clearOfflineCache(AsyncStorage).catch(() => {});
+          await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
+        }
         setSyncError(msg);
         setState(emptySupabaseShellState());
       }
@@ -891,7 +903,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const updateLocalState = useCallback(
     (updater: (prev: PalyapontPersistedState) => PalyapontPersistedState) => {
       setState((prev) => {
-        const next = updater(prev);
+        const updated = updater(prev);
+        const next = backendMode === 'local' ? advanceWaitlists(updated, Date.now()) : updated;
         if (backendMode === 'supabase' && !localDemoOverrideRef.current) {
           if (next.currentUserId) {
             saveOfflineCache(AsyncStorage, next.currentUserId, next)
@@ -925,7 +938,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, [backendMode, isHydrated, state.currentUserId, loadSupabaseForUser, syncPendingQueue, updateLocalState]);
 
   const currentUser = useMemo(
-    () => state.users.find((u) => u.id === state.currentUserId) ?? null,
+    () => state.users.find((u) => u.id === state.currentUserId && u.isActive !== false) ?? null,
     [state.users, state.currentUserId]
   );
 
@@ -963,6 +976,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           : await loadPersistedLocalState(userId);
 
       const user = baseState.users.find((u) => u.id === userId);
+      if (user?.isActive === false) return { ok: false, error: INACTIVE_MESSAGE };
       if (!user) {
         return { ok: false, error: 'A demó fiók nem található.' };
       }
@@ -1006,6 +1020,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       if (!user || !verifyPassword(password, user.passwordHash)) {
         return { ok: false, error: 'Hibás e-mail-cím vagy jelszó.' };
       }
+      if (user.isActive === false) return { ok: false, error: INACTIVE_MESSAGE };
       updateLocalState((prev) =>
         runLocalAttendanceLifecycle({ ...prev, currentUserId: user.id }).nextState
       );
@@ -1160,6 +1175,22 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [backendMode, loadSupabaseForUser, state.users, updateLocalState]
   );
 
+  function manageLocalAccount(change: AccountChange): ActionResult<{ password?: string }> {
+    if (backendMode !== 'local') return { ok: false, error: 'Ez a művelet csak demó módban érhető el.' };
+    const id = makeId('staff');
+    const password = change.kind === 'create' ? makeId('Demo') : '';
+    const createdAt = new Date().toISOString();
+    const apply = (snapshot: PalyapontPersistedState) =>
+      applyLocalAccountChange(snapshot.users, snapshot.currentUserId, change, id, password, createdAt);
+    const result = apply(state);
+    if ('error' in result) return { ok: false, error: result.error };
+    updateLocalState(prev => {
+      const latest = prev === state ? result : apply(prev);
+      return 'error' in latest ? prev : { ...prev, users: latest.users };
+    });
+    return { ok: true, data: { password: password || undefined } };
+  }
+
   const ensureOfflineWritable = useCallback((): string | null => {
     if (backendMode === 'supabase' && !isOnlineRef.current && isOfflineCacheExpiredRef.current) {
       return 'Az offline gyorsítótár 24 órás érvényességi ideje lejárt. Csatlakozz az internethez a művelethez.';
@@ -1197,6 +1228,44 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     }
     updateLocalState((prev) => ({ ...prev, currentUserId: null }));
   }, [backendMode, state, updateLocalState]);
+
+  async function createPhoneBooking(input: PhoneReservation): Promise<ActionResult> {
+    if (!currentUser || !['receptionist', 'manager'].includes(currentUser.role) || currentUser.isActive === false) {
+      return { ok: false, error: 'Nincs jogosultságod telefonos foglalást rögzíteni.' };
+    }
+    try {
+      if (backendMode === 'local') {
+        const now = new Date();
+        const token = generateInviteToken();
+        const next = addPhoneReservation(state, input, now, token);
+        updateLocalState(prev => {
+          if (prev === state) return next;
+          if (prev.currentUserId !== currentUser.id) return prev;
+          try {
+            return addPhoneReservation(prev, input, now, token);
+          } catch {
+            return prev;
+          }
+        });
+      } else {
+        if (!supabase || !isOnlineRef.current) throw new Error('A telefonos foglaláshoz internetkapcsolat kell.');
+        const { error } = await supabase.rpc('create_phone_booking', {
+          p_phone: input.phone,
+          p_player_id: input.playerId,
+          p_guest_name: input.guestName,
+          p_court: input.courtId,
+          p_date: input.date,
+          p_hour: input.hour,
+          p_count: input.participants,
+        });
+        if (error) throw new Error(error.message);
+        await loadSupabaseForUser(currentUser.id);
+      }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Sikertelen telefonos foglalás.' };
+    }
+  }
 
   const createBooking = useCallback(
     async (
@@ -1275,6 +1344,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      if (hasWaitlistHold(state, courtId, dateKey, hour, currentUser.id)) {
+        return { ok: false, error: 'Ez az időpont jelenleg egy várólistás játékosnak van fenntartva.' };
+      }
       const safeCount = Math.max(1, Math.min(40, Math.round(participantsCount)));
       const nowIso = new Date().toISOString();
       const newBookingId =
@@ -1343,10 +1415,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       ensureOfflineWritable,
       loadSupabaseForUser,
       markOffline,
-      state.courts,
-      state.bookings,
-      state.closures,
-      state.scoringRules,
+      state,
       updateLocalState,
     ]
   );
@@ -1437,7 +1506,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           bookings: nextBookings,
           users: nextUsers,
-          notifications: [...prev.notifications, notif],
+          notifications: booking.userId ? [...prev.notifications, notif] : prev.notifications,
         };
       });
 
@@ -1589,7 +1658,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       const nowIso = new Date().toISOString();
       const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
-      const shouldAwardBonus = !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
+      const shouldAwardBonus = !booking.guestPhone && !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
       const bonusAwarded = shouldAwardBonus ? rules.attendanceBonus : 0;
 
       updateLocalState((prev) => {
@@ -1981,7 +2050,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       const nowIso = new Date().toISOString();
       const rules = baseState.scoringRules ?? DEFAULT_SCORING_RULES;
-      const shouldAwardBonus = !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
+      const shouldAwardBonus = !booking.guestPhone && !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
       const bonusAwarded = shouldAwardBonus ? rules.attendanceBonus : 0;
 
       const partId = existing?.id ?? makeId('part');
@@ -2108,7 +2177,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       const nowIso = new Date().toISOString();
       const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
-      const shouldAwardBonus = !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
+      const shouldAwardBonus = !booking.guestPhone && !booking.attendanceBonusAwarded && rules.attendanceBonus > 0;
       const bonusAwarded = shouldAwardBonus ? rules.attendanceBonus : 0;
 
       let targetId = participantId ?? null;
@@ -2123,7 +2192,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         targetName = existing.displayName;
       } else if (!targetName) {
         const org = state.participants.find(
-          (p) => p.bookingId === booking.id && p.userId === booking.userId
+          (p) => p.bookingId === booking.id && p.isOrganizer
         );
         if (org?.checkedInAt) {
           return { ok: false, error: 'A foglaló már be van jelentkezve.' };
@@ -2281,10 +2350,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
-      const restorePoints =
-        booking.noShowPenaltyApplied && booking.noShowPenaltyApplied > 0
-          ? booking.noShowPenaltyApplied
-          : rules.noShowPenalty;
+      const restorePoints = booking.guestPhone ? 0 : booking.noShowPenaltyApplied ?? rules.noShowPenalty;
 
       const win = getCheckInWindowState(booking);
       const newStatus: BookingStatus = win.kind === 'expired' ? 'completed' : 'active';
@@ -2322,7 +2388,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
             ],
           };
         }),
-        notifications: [
+        notifications: booking.guestPhone ? prev.notifications : [
           ...prev.notifications,
           {
             id: makeId('notif'),
@@ -2753,7 +2819,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const nowIso = new Date().toISOString();
       updateLocalState((prev) => {
         const affectedIds = new Set(affected.map((b) => b.id));
-        const nextNotifications: AppNotification[] = affected.map((b) => {
+        const nextNotifications: AppNotification[] = affected.filter(b => b.userId).map((b) => {
           const cName = prev.courts.find((c) => c.id === b.courtId)?.name ?? 'Pálya';
           return {
             id: makeId('notif'),
@@ -2877,7 +2943,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       updateLocalState((prev) => {
         const affectedIds = new Set(affected.map((b) => b.id));
-        const nextNotifications: AppNotification[] = affected.map((b) => {
+        const nextNotifications: AppNotification[] = affected.filter(b => b.userId).map((b) => {
           const bookedCourtName = prev.courts.find((c) => c.id === b.courtId)?.name ?? 'Pálya';
           return {
             id: makeId('notif'),
@@ -3088,11 +3154,18 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         unreadNotificationsCount,
         userNotifications,
         login,
+        manageLocalAccount,
         quickLoginDemo,
         register,
         verifyEmail,
         refreshSupabaseData,
+        createPhoneBooking,
         logout,
+        enqueueLocalPlayer: (bookingId) => {
+          if (backendMode !== 'local' || !currentUser) return;
+          const now = Date.now();
+          updateLocalState(prev => joinLocalWaitlist(prev, bookingId, currentUser.id, now));
+        },
         createBooking,
         cancelBooking,
         acceptGdprLocation,
