@@ -411,13 +411,32 @@ export function BookingModal({
 
               {error ? <IOSBanner tone="danger" text={error} /> : null}
 
-              <SwipeToConfirm
-                key={error ?? 'swipe'}
-                label="Húzd a foglaláshoz"
-                doneLabel={submitting ? 'Mentés...' : 'Lefoglalva'}
-                disabled={!limitCheck.allowed}
-                onConfirm={handleConfirm}
-              />
+              {Platform.OS === 'web' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!limitCheck.allowed || submitting}
+                  onPress={handleConfirm}
+                  style={({ pressed }) => ({
+                    backgroundColor: '#2853CD',
+                    borderRadius: 28,
+                    minHeight: 56,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    opacity: !limitCheck.allowed || submitting ? 0.5 : pressed ? 0.8 : 1,
+                  })}>
+                  <Text style={[IOSType.callout, { color: '#FFFFFF', fontWeight: '600' }]}>
+                    {submitting ? 'Mentés…' : 'Foglalás megerősítése'}
+                  </Text>
+                </Pressable>
+              ) : (
+                <SwipeToConfirm
+                  key={error ?? 'swipe'}
+                  label="Húzd a foglaláshoz"
+                  doneLabel={submitting ? 'Mentés...' : 'Lefoglalva'}
+                  disabled={!limitCheck.allowed || submitting}
+                  onConfirm={handleConfirm}
+                />
+              )}
             </ScrollView>
           )}
         </Animated.View>
