@@ -456,17 +456,29 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
           return { status: 'ok' };
         }
         case 'update_center_settings': {
-          const { error } = await supabase
+          const { data, error } = await supabase
             .from('sport_center_settings')
-            .update({
-              name: p.settings.name.trim(),
-              address: p.settings.address.trim(),
-              latitude: p.settings.latitude,
-              longitude: p.settings.longitude,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', 1);
-          return wrapError(error);
+            .upsert(
+              {
+                id: 1,
+                name: p.settings.name.trim(),
+                address: p.settings.address.trim(),
+                latitude: p.settings.latitude,
+                longitude: p.settings.longitude,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'id' }
+            )
+            .select('id')
+            .maybeSingle();
+          if (error) return wrapError(error);
+          if (!data) {
+            return {
+              status: 'fatal_error',
+              error: 'A központ adatai nem módosíthatók (ellenőrizd a vezetői jogosultságot / RLS-t).',
+            };
+          }
+          return { status: 'ok' };
         }
         case 'create_court': {
           const { data, error } = await supabase
@@ -2432,6 +2444,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       if (!settings.name.trim() || !settings.address.trim()) {
         return { ok: false, error: 'A sportközpont neve és címe kötelező.' };
       }
+      const lat = Number(settings.latitude);
+      const lng = Number(settings.longitude);
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+        return { ok: false, error: 'Érvénytelen szélességi koordináta (−90 és 90 között adj meg számot).' };
+      }
+      if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+        return { ok: false, error: 'Érvénytelen hosszúsági koordináta (−180 és 180 között adj meg számot).' };
+      }
 
       const offlineBlocked = ensureOfflineWritable();
       if (offlineBlocked) return { ok: false, error: offlineBlocked };
@@ -2439,27 +2459,37 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       const normalizedSettings: SportCenterSettings = {
         name: settings.name.trim(),
         address: settings.address.trim(),
-        latitude: Number(settings.latitude) || state.center.latitude,
-        longitude: Number(settings.longitude) || state.center.longitude,
+        latitude: lat,
+        longitude: lng,
       };
 
       if (backendMode === 'supabase' && supabase && isOnlineRef.current) {
         try {
-          const { error } = await supabase
+          const { data, error } = await supabase
             .from('sport_center_settings')
-            .update({
-              name: normalizedSettings.name,
-              address: normalizedSettings.address,
-              latitude: normalizedSettings.latitude,
-              longitude: normalizedSettings.longitude,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', 1);
+            .upsert(
+              {
+                id: 1,
+                name: normalizedSettings.name,
+                address: normalizedSettings.address,
+                latitude: normalizedSettings.latitude,
+                longitude: normalizedSettings.longitude,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'id' }
+            )
+            .select('id')
+            .maybeSingle();
           if (error) {
             if (!isOfflineOrNetworkError(error)) {
               return { ok: false, error: error.message };
             }
             markOffline();
+          } else if (!data) {
+            return {
+              ok: false,
+              error: 'A központ adatai nem módosíthatók (ellenőrizd a vezetői jogosultságot / RLS-t).',
+            };
           } else {
             await loadSupabaseForUser(currentUser.id);
             return { ok: true };
@@ -2494,7 +2524,6 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       ensureOfflineWritable,
       loadSupabaseForUser,
       markOffline,
-      state.center,
       updateLocalState,
     ]
   );

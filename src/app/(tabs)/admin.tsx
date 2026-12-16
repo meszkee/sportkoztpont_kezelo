@@ -55,41 +55,49 @@ export default function ManagerAdminScreen() {
     removeClosure,
   } = useAppStore();
 
-  const [centerName, setCenterName] = useState(state.center.name);
-  const [centerAddress, setCenterAddress] = useState(state.center.address);
-  const [centerLat, setCenterLat] = useState(String(state.center.latitude));
-  const [centerLng, setCenterLng] = useState(String(state.center.longitude));
-  const [noShowPenalty, setNoShowPenalty] = useState(String(state.scoringRules.noShowPenalty));
-  const [lateCancelPenalty, setLateCancelPenalty] = useState(
-    String(state.scoringRules.lateCancelPenalty)
-  );
-  const [attendanceBonus, setAttendanceBonus] = useState(
-    String(state.scoringRules.attendanceBonus)
-  );
-  const [restrictionThreshold, setRestrictionThreshold] = useState(
-    String(state.scoringRules.restrictionThreshold)
-  );
-  const [maxPoints, setMaxPoints] = useState(String(state.scoringRules.maxPoints));
+  const [centerDraft, setCenterDraft] = useState<{
+    name?: string;
+    address?: string;
+    lat?: string;
+    lng?: string;
+  }>({});
+  const [rulesDraft, setRulesDraft] = useState<{
+    noShowPenalty?: string;
+    lateCancelPenalty?: string;
+    attendanceBonus?: string;
+    restrictionThreshold?: string;
+    maxPoints?: string;
+  }>({});
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [centerFeedback, setCenterFeedback] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
 
   const [courtModalVisible, setCourtModalVisible] = useState(false);
   const [editingCourt, setEditingCourt] = useState<Court | null>(null);
   const [closingCourt, setClosingCourt] = useState<Court | null>(null);
 
-  useEffect(() => {
-    setCenterName(state.center.name);
-    setCenterAddress(state.center.address);
-    setCenterLat(String(state.center.latitude));
-    setCenterLng(String(state.center.longitude));
-  }, [state.center]);
+  const centerName = centerDraft.name ?? state.center.name;
+  const centerAddress = centerDraft.address ?? state.center.address;
+  const centerLat = centerDraft.lat ?? String(state.center.latitude);
+  const centerLng = centerDraft.lng ?? String(state.center.longitude);
+  const noShowPenalty = rulesDraft.noShowPenalty ?? String(state.scoringRules.noShowPenalty);
+  const lateCancelPenalty =
+    rulesDraft.lateCancelPenalty ?? String(state.scoringRules.lateCancelPenalty);
+  const attendanceBonus = rulesDraft.attendanceBonus ?? String(state.scoringRules.attendanceBonus);
+  const restrictionThreshold =
+    rulesDraft.restrictionThreshold ?? String(state.scoringRules.restrictionThreshold);
+  const maxPoints = rulesDraft.maxPoints ?? String(state.scoringRules.maxPoints);
 
-  useEffect(() => {
-    setNoShowPenalty(String(state.scoringRules.noShowPenalty));
-    setLateCancelPenalty(String(state.scoringRules.lateCancelPenalty));
-    setAttendanceBonus(String(state.scoringRules.attendanceBonus));
-    setRestrictionThreshold(String(state.scoringRules.restrictionThreshold));
-    setMaxPoints(String(state.scoringRules.maxPoints));
-  }, [state.scoringRules]);
+  const setCenterName = (v: string) => setCenterDraft((d) => ({ ...d, name: v }));
+  const setCenterAddress = (v: string) => setCenterDraft((d) => ({ ...d, address: v }));
+  const setCenterLat = (v: string) => setCenterDraft((d) => ({ ...d, lat: v }));
+  const setCenterLng = (v: string) => setCenterDraft((d) => ({ ...d, lng: v }));
+  const setNoShowPenalty = (v: string) => setRulesDraft((d) => ({ ...d, noShowPenalty: v }));
+  const setLateCancelPenalty = (v: string) =>
+    setRulesDraft((d) => ({ ...d, lateCancelPenalty: v }));
+  const setAttendanceBonus = (v: string) => setRulesDraft((d) => ({ ...d, attendanceBonus: v }));
+  const setRestrictionThreshold = (v: string) =>
+    setRulesDraft((d) => ({ ...d, restrictionThreshold: v }));
+  const setMaxPoints = (v: string) => setRulesDraft((d) => ({ ...d, maxPoints: v }));
 
   useEffect(() => {
     if (!feedback) return;
@@ -117,17 +125,54 @@ export default function ManagerAdminScreen() {
 
   const activeBookingsCount = state.bookings.filter((b) => b.status === 'active').length;
 
+  const handleLatChange = (text: string) => {
+    const pairMatch = text.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[,;\s]+\s*(-?\d+(?:[.,]\d+)?)\s*$/);
+    if (pairMatch) {
+      setCenterDraft((d) => ({
+        ...d,
+        lat: pairMatch[1].replace(',', '.'),
+        lng: pairMatch[2].replace(',', '.'),
+      }));
+      return;
+    }
+    setCenterLat(text);
+  };
+
   const handleSaveCenter = async () => {
+    setCenterFeedback(null);
+    const latNum = Number(centerLat.trim().replace(',', '.'));
+    const lngNum = Number(centerLng.trim().replace(',', '.'));
+    if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
+      setCenterFeedback({
+        tone: 'danger',
+        text: 'Érvénytelen szélességi (Lat) érték. Használj pontot (pl. 46.0945397).',
+      });
+      return;
+    }
+    if (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180) {
+      setCenterFeedback({
+        tone: 'danger',
+        text: 'Érvénytelen hosszúsági (Lng) érték. Használj pontot (pl. 19.6621480).',
+      });
+      return;
+    }
     const res = await updateCenterSettings({
       name: centerName,
       address: centerAddress,
-      latitude: Number(centerLat),
-      longitude: Number(centerLng),
+      latitude: latNum,
+      longitude: lngNum,
     });
     if (res.ok) {
-      setFeedback('Sportközpont adatai és GPS-koordinátái mentve.');
+      setCenterDraft({});
+      const msg = res.queuedOffline
+        ? 'Sportközpont adatai mentve (offline sorba állítva).'
+        : 'Sportközpont adatai és GPS-koordinátái mentve.';
+      setFeedback(msg);
+      setCenterFeedback({ tone: 'info', text: msg });
     } else {
-      setFeedback(res.error ?? 'Hiba a mentéskor.');
+      const errMsg = res.error ?? 'Hiba a mentéskor.';
+      setFeedback(errMsg);
+      setCenterFeedback({ tone: 'danger', text: errMsg });
     }
   };
 
@@ -140,6 +185,7 @@ export default function ManagerAdminScreen() {
       maxPoints: Number(maxPoints),
     });
     if (res.ok) {
+      setRulesDraft({});
       setFeedback('Pontrendszer szabályai mentve (csak a jövőbeli eseményekre érvényesek).');
     } else {
       setFeedback(res.error ?? 'Hiba a pontszabályok mentésekor.');
@@ -458,8 +504,10 @@ export default function ManagerAdminScreen() {
                     ]}>
                     <TextInput
                       value={centerLat}
-                      onChangeText={setCenterLat}
-                      keyboardType="numeric"
+                      onChangeText={handleLatChange}
+                      keyboardType="decimal-pad"
+                      placeholder="pl. 46.0945397"
+                      placeholderTextColor={palette.textMuted}
                       style={[styles.fieldInput, IOSType.tabular, { color: palette.text }]}
                     />
                   </View>
@@ -477,13 +525,23 @@ export default function ManagerAdminScreen() {
                     <TextInput
                       value={centerLng}
                       onChangeText={setCenterLng}
-                      keyboardType="numeric"
+                      keyboardType="decimal-pad"
+                      placeholder="pl. 19.6621480"
+                      placeholderTextColor={palette.textMuted}
                       style={[styles.fieldInput, IOSType.tabular, { color: palette.text }]}
                     />
                   </View>
                 </View>
               </View>
             </IOSGroupedCard>
+
+            {centerFeedback ? (
+              <IOSBanner
+                tone={centerFeedback.tone}
+                icon={centerFeedback.tone === 'info' ? 'checkmark-circle' : 'alert-circle'}
+                text={centerFeedback.text}
+              />
+            ) : null}
 
             <IOSButton
               label="Központ adatok mentése"
