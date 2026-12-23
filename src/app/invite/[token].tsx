@@ -27,6 +27,7 @@ import { SportIcon } from '@/components/SportIcon';
 import {
   getHeroScrimStyle,
   getWebBlurStyle,
+  Glow,
   IOSType,
   Radius,
   Space,
@@ -196,7 +197,7 @@ export default function InviteDetailScreen() {
         ]}>
         <View style={styles.container}>
           <View style={{ paddingBottom: 2 }}>
-            <PalyaLogo size={24} />
+            <PalyaLogo size={24} color={isDark ? Glow.lavender : palette.primary} />
           </View>
           <IOSGroupedCard style={styles.heroCard}>
             <View style={styles.heroBanner}>

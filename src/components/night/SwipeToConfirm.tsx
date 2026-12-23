@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 
 import { Fonts, getGlowStyle, Glow } from '@/constants/designSystem';
+import { useAppPalette } from '@/context/AppStoreContext';
 
 const KNOB = 52;
 const PAD = 5;
@@ -32,6 +33,7 @@ type Props = {
  * különben visszaugrik. Koppintással / képernyőolvasóval is működik.
  */
 export function SwipeToConfirm({ label, doneLabel, onConfirm, disabled, style }: Props) {
+  const { palette, isDark } = useAppPalette();
   const [width, setWidth] = useState(0);
   const [done, setDone] = useState(false);
   const x = useRef(new Animated.Value(0)).current;
@@ -96,15 +98,37 @@ export function SwipeToConfirm({ label, doneLabel, onConfirm, disabled, style }:
   return (
     <View
       onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
-      style={[styles.track, getGlowStyle(), webInnerGlow, disabled && { opacity: 0.45 }, style]}
+      style={[
+        styles.track,
+        isDark
+          ? [getGlowStyle(), webInnerGlow]
+          : { backgroundColor: '#E6EEFC', borderColor: palette.primary },
+        disabled && { opacity: 0.45 },
+        style,
+      ]}
       accessible
       accessibilityRole="button"
       accessibilityLabel={done ? doneLabel : `${label}. Húzd jobbra, vagy koppints duplán.`}
       accessibilityState={{ disabled: !!disabled }}
       accessibilityActions={[{ name: 'activate' }]}
       onAccessibilityAction={onAction}>
-      <Animated.View style={[styles.fill, { width: done ? '100%' : fillWidth, opacity: done ? 1 : x.interpolate({ inputRange: [0, 8], outputRange: [0, 1], extrapolate: 'clamp' }) }]} />
-      <Animated.Text style={[styles.label, { opacity: done ? 0 : labelOpacity }]} numberOfLines={1}>
+      <Animated.View
+        style={[
+          styles.fill,
+          !isDark && { backgroundColor: palette.primary },
+          {
+            width: done ? '100%' : fillWidth,
+            opacity: done ? 1 : x.interpolate({ inputRange: [0, 8], outputRange: [0, 1], extrapolate: 'clamp' }),
+          },
+        ]}
+      />
+      <Animated.Text
+        style={[
+          styles.label,
+          !isDark && { color: palette.primaryText },
+          { opacity: done ? 0 : labelOpacity },
+        ]}
+        numberOfLines={1}>
         {label}
       </Animated.Text>
       {done ? (
@@ -120,7 +144,10 @@ export function SwipeToConfirm({ label, doneLabel, onConfirm, disabled, style }:
           }}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={styles.knob}>
+          style={[
+            styles.knob,
+            !isDark && { backgroundColor: palette.primary, borderColor: palette.primaryDark },
+          ]}>
           <Ionicons name={done ? 'checkmark' : 'chevron-forward'} size={22} color="#FFFFFF" />
         </Pressable>
       </Animated.View>

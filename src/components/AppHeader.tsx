@@ -20,6 +20,7 @@ import { IOSGroupedCard, IOSSeparator, IOSSheetHeader } from '@/components/ios/I
 import {
   getGlassStyle,
   getWebBlurStyle,
+  Glow,
   IOSType,
   Radius,
   ROLE_LABELS,
@@ -206,7 +207,7 @@ export function AppHeader() {
         ]}>
         <View style={styles.inner}>
           <View style={styles.brandRow} accessible accessibilityRole="header" accessibilityLabel="Pálya">
-            <PalyaLogo size={isCompact ? 22 : 24} />
+            <PalyaLogo size={isCompact ? 22 : 24} color={isDark ? Glow.lavender : palette.primary} />
           </View>
 
           <View style={[styles.rightActions, { gap: isCompact ? 6 : 8 }]}>
@@ -218,8 +219,8 @@ export function AppHeader() {
                 styles.iconPillBtn,
                 isCompact && styles.iconPillBtnCompact,
                 {
-                  backgroundColor: palette.glassBgSubtle,
-                  borderColor: palette.glassStroke,
+                  backgroundColor: isDark ? palette.glassBgSubtle : palette.surfaceSubtle,
+                  borderColor: isDark ? palette.glassStroke : palette.border,
                 },
               ]}>
               <Ionicons
@@ -259,8 +260,8 @@ export function AppHeader() {
                     style={[
                       styles.rolePill,
                       {
-                        backgroundColor: palette.glassBgSubtle,
-                        borderColor: palette.glassStroke,
+                        backgroundColor: isDark ? palette.glassBgSubtle : palette.surfaceSubtle,
+                        borderColor: isDark ? palette.glassStroke : palette.border,
                       },
                     ]}>
                     <Text style={[styles.roleText, { color: palette.textSecondary }]}>
@@ -302,8 +303,8 @@ export function AppHeader() {
                     styles.iconPillBtn,
                     isCompact && styles.iconPillBtnCompact,
                     {
-                      backgroundColor: palette.glassBgSubtle,
-                      borderColor: palette.glassStroke,
+                      backgroundColor: isDark ? palette.glassBgSubtle : palette.surfaceSubtle,
+                      borderColor: isDark ? palette.glassStroke : palette.border,
                     },
                   ]}>
                   <Ionicons

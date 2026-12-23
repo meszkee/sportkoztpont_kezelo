@@ -14,8 +14,9 @@ import {
 } from 'react-native';
 
 import { SportIcon } from '@/components/SportIcon';
-import { Fonts, getGlowStyle, Glow, SPORT_META } from '@/constants/designSystem';
+import { Fonts, getCardShadow, getGlowStyle, Glow, SPORT_META } from '@/constants/designSystem';
 import { SPORT_IMAGES } from '@/constants/sportMedia';
+import { useAppPalette } from '@/context/AppStoreContext';
 import { Court, SportType } from '@/types/domain';
 import { formatCurrency } from '@/utils/bookingRules';
 
@@ -47,9 +48,19 @@ export function CourtBrowser({
   nextBooking,
   onOpenBookings,
 }: Props) {
+  const { palette, isDark } = useAppPalette();
   const { width } = useWindowDimensions();
   const cardW = Math.min(320, Math.round(Math.min(width, 520) * 0.78));
   const [idx, setIdx] = useState(0);
+
+  const filterOnIcon = isDark ? Glow.icon : palette.onPrimary;
+  const filterOffIcon = isDark ? '#8D98B8' : palette.textSecondary;
+  const filterOnStyle = isDark
+    ? [styles.filterOn, getGlowStyle()]
+    : [styles.filterOn, { backgroundColor: palette.primary, borderColor: palette.primary }];
+  const filterOffStyle = isDark
+    ? styles.filterOff
+    : [styles.filterOff, { backgroundColor: '#FFFFFF', borderColor: palette.border }];
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / (cardW + GAP));
@@ -61,8 +72,8 @@ export function CourtBrowser({
   return (
     <View style={styles.wrap}>
       <View style={styles.head}>
-        <Text style={styles.date}>{dateLabel}</Text>
-        <Text style={styles.title} accessibilityRole="header">
+        <Text style={[styles.date, !isDark && { color: palette.textMuted }]}>{dateLabel}</Text>
+        <Text style={[styles.title, !isDark && { color: palette.text }]} accessibilityRole="header">
           Hol játszol ma?
         </Text>
       </View>
@@ -73,9 +84,9 @@ export function CourtBrowser({
           const label = f === 'all' ? 'Összes' : SPORT_META[f].label;
           const icon =
             f === 'all' ? (
-              <Ionicons name="grid-outline" size={20} color={on ? Glow.icon : '#8D98B8'} />
+              <Ionicons name="grid-outline" size={20} color={on ? filterOnIcon : filterOffIcon} />
             ) : (
-              <SportIcon sport={f} size={20} color={on ? Glow.icon : '#8D98B8'} />
+              <SportIcon sport={f} size={20} color={on ? filterOnIcon : filterOffIcon} />
             );
           return (
             <Pressable
@@ -84,18 +95,30 @@ export function CourtBrowser({
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               accessibilityLabel={label}
-              style={[on ? styles.filterOn : styles.filterOff, on && getGlowStyle()]}>
+              style={on ? filterOnStyle : filterOffStyle}>
               {icon}
-              {on ? <Text style={styles.filterLabel}>{label}</Text> : null}
+              {on ? (
+                <Text style={[styles.filterLabel, !isDark && { color: palette.onPrimary }]}>
+                  {label}
+                </Text>
+              ) : null}
             </Pressable>
           );
         })}
       </View>
 
       {courts.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>Nincs ilyen sportágú pálya</Text>
-          <Text style={styles.emptyText}>Válassz másik sportágat a fenti szűrőben.</Text>
+        <View
+          style={[
+            styles.empty,
+            !isDark && { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: palette.border },
+          ]}>
+          <Text style={[styles.emptyTitle, !isDark && { color: palette.text }]}>
+            Nincs ilyen sportágú pálya
+          </Text>
+          <Text style={[styles.emptyText, !isDark && { color: palette.textMuted }]}>
+            Válassz másik sportágat a fenti szűrőben.
+          </Text>
         </View>
       ) : (
         <>
@@ -175,7 +198,14 @@ export function CourtBrowser({
 
           <View style={styles.dots}>
             {courts.map((c, i) => (
-              <View key={c.id} style={[styles.dot, i === idx && styles.dotOn]} />
+              <View
+                key={c.id}
+                style={[
+                  styles.dot,
+                  !isDark && { backgroundColor: 'rgba(15,23,42,0.18)' },
+                  i === idx && [styles.dotOn, !isDark && { backgroundColor: palette.primary }],
+                ]}
+              />
             ))}
           </View>
         </>
@@ -186,15 +216,27 @@ export function CourtBrowser({
           onPress={onOpenBookings}
           accessibilityRole="button"
           accessibilityLabel={`Következő foglalásod: ${nextBooking.label}, ${nextBooking.time}`}
-          style={styles.next}>
+          style={[
+            styles.next,
+            !isDark && [
+              { backgroundColor: '#FFFFFF', borderColor: palette.border },
+              getCardShadow(false),
+            ],
+          ]}>
           <View style={styles.nextDot} />
           <View style={[styles.flexShrink, { flex: 1 }]}>
-            <Text style={styles.nextCaption}>Következő foglalásod</Text>
-            <Text style={styles.nextLabel} numberOfLines={1}>
+            <Text style={[styles.nextCaption, !isDark && { color: palette.textMuted }]}>
+              Következő foglalásod
+            </Text>
+            <Text
+              style={[styles.nextLabel, !isDark && { color: palette.text }]}
+              numberOfLines={1}>
               {nextBooking.label}
             </Text>
           </View>
-          <Text style={styles.nextTime}>{nextBooking.time}</Text>
+          <Text style={[styles.nextTime, !isDark && { color: palette.text }]}>
+            {nextBooking.time}
+          </Text>
         </Pressable>
       ) : null}
     </View>
