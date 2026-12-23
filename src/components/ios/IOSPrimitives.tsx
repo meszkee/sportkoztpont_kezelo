@@ -252,20 +252,24 @@ export function IOSSheetHeader({
   onClose,
   leftLabel = 'Mégse',
   rightAction,
+  showGrabber = true,
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
   leftLabel?: string;
   rightAction?: React.ReactNode;
+  showGrabber?: boolean;
 }) {
   const { palette } = useAppPalette();
 
   return (
     <View style={[styles.sheetHeaderWrap, { borderBottomColor: palette.separator }]}>
-      <View style={styles.grabberRow}>
-        <View style={[styles.grabber, { backgroundColor: palette.surfaceMuted }]} />
-      </View>
+      {showGrabber ? (
+        <View style={styles.grabberRow}>
+          <View style={[styles.grabber, { backgroundColor: palette.surfaceMuted }]} />
+        </View>
+      ) : null}
       <View style={styles.sheetTitleRow}>
         <Pressable
           onPress={onClose}

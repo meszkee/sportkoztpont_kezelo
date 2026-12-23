@@ -499,10 +499,14 @@ export function CourtWeekMatrix({
                               key={h}
                               style={[styles.slotCellOuter, { borderBottomColor: palette.separator }]}>
                               <AnimatedPressable
-                                disabled={!isBookable && !queue?.join}
-                                onPress={queue?.join ?? (() => onSelectSlot(d.dateKey, h))}
+                                disabled={!isBookable && !queue?.join && !queue?.leave}
+                                onPress={queue?.leave ?? queue?.join ?? (() => onSelectSlot(d.dateKey, h))}
                                 accessibilityRole="button"
-                                accessibilityLabel={`${d.dateKey} ${String(h).padStart(2, '0')}:00 ${label}`}
+                                accessibilityLabel={
+                                  queue?.leave
+                                    ? `${d.dateKey} ${String(h).padStart(2, '0')}:00 ${label}, leiratkozás a várólistáról`
+                                    : `${d.dateKey} ${String(h).padStart(2, '0')}:00 ${label}`
+                                }
                                 containerStyle={{ flex: 1 }}
                                 style={[
                                   styles.slotCellInner,

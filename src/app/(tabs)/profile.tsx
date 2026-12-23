@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import {
+  Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -44,6 +46,7 @@ export default function ProfileScreen() {
     state,
     currentUser,
     logout,
+    deleteMyAccount,
     quickLoginDemo,
     refreshSupabaseData,
     resetDemoData,
@@ -51,6 +54,9 @@ export default function ProfileScreen() {
     setThemePreference,
   } = useAppStore();
   const [switchError, setSwitchError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const showDemoSwitcher =
+    backendMode === 'local' || __DEV__ || process.env.EXPO_PUBLIC_SHOW_DEMO === 'true';
 
   const maxPoints = state.scoringRules?.maxPoints ?? 100;
   const threshold = state.scoringRules?.restrictionThreshold ?? 50;
@@ -240,9 +246,11 @@ export default function ProfileScreen() {
 
           {/* Account Actions & Quick Switcher */}
           <View style={styles.accountSection}>
-            <IOSSectionHeader title="Fiók váltása" />
-            {switchError ? <IOSBanner tone="danger" text={switchError} /> : null}
-            <IOSGroupedCard>
+            {showDemoSwitcher ? (
+              <>
+                <IOSSectionHeader title="Fiók váltása" />
+                {switchError ? <IOSBanner tone="danger" text={switchError} /> : null}
+                <IOSGroupedCard>
               {backendMode === 'local'
                 ? state.users
                     .filter((u) => u.emailVerified)
@@ -339,7 +347,11 @@ export default function ProfileScreen() {
                       </React.Fragment>
                     );
                   })}
-            </IOSGroupedCard>
+                </IOSGroupedCard>
+              </>
+            ) : (
+              switchError ? <IOSBanner tone="danger" text={switchError} /> : null
+            )}
 
             <View style={[styles.footerActions, isCompact && styles.footerActionsCompact]}>
               {backendMode === 'supabase' ? (
@@ -370,6 +382,39 @@ export default function ProfileScreen() {
                 onPress={logout}
               />
             </View>
+
+            {currentUser.role === 'player' ? (
+              <IOSButton
+                label={deleting ? 'Fiók törlése...' : 'Fiók törlése'}
+                icon="trash-outline"
+                variant="secondary"
+                disabled={deleting}
+                fullWidth
+                onPress={() => {
+                  const msg =
+                    'Biztosan törlöd a fiókodat? A jövőbeli aktív foglalásaid és várólistás helyeid törlődnek, a profilod anonimizálásra kerül. A művelet nem vonható vissza.';
+                  const runDelete = async () => {
+                    setSwitchError(null);
+                    setDeleting(true);
+                    const res = await deleteMyAccount();
+                    setDeleting(false);
+                    if (!res.ok && res.error) {
+                      setSwitchError(res.error);
+                    }
+                  };
+                  if (Platform.OS === 'web') {
+                    if (typeof window !== 'undefined' && window.confirm(msg)) {
+                      runDelete();
+                    }
+                    return;
+                  }
+                  Alert.alert('Fiók törlése', msg, [
+                    { text: 'Mégsem', style: 'cancel' },
+                    { text: 'Törlés', style: 'destructive', onPress: runDelete },
+                  ]);
+                }}
+              />
+            ) : null}
           </View>
         </View>
       </ScrollView>

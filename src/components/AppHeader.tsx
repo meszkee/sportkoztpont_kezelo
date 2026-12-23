@@ -5,6 +5,7 @@ import {
   Animated,
   Easing,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -33,7 +34,7 @@ const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export function AppHeader() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height: screenHeight } = useWindowDimensions();
   const isCompact = width < 430;
   const { palette, isDark } = useAppPalette();
   const {
@@ -56,7 +57,27 @@ export function AppHeader() {
     setThemePreference,
   } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifExpanded, setNotifExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const defaultSheetHeight = Math.round(screenHeight * 0.64);
+  const expandedSheetHeight = Math.round(screenHeight * 0.92);
+  const sheetHeightAnim = useRef(new Animated.Value(defaultSheetHeight)).current;
+  const notifExpandedRef = useRef(false);
+  const defaultSheetHeightRef = useRef(defaultSheetHeight);
+  const expandedSheetHeightRef = useRef(expandedSheetHeight);
+
+  useEffect(() => {
+    notifExpandedRef.current = notifExpanded;
+  }, [notifExpanded]);
+
+  useEffect(() => {
+    defaultSheetHeightRef.current = defaultSheetHeight;
+    expandedSheetHeightRef.current = expandedSheetHeight;
+    if (notifOpen) {
+      sheetHeightAnim.setValue(notifExpandedRef.current ? expandedSheetHeight : defaultSheetHeight);
+    }
+  }, [defaultSheetHeight, expandedSheetHeight, notifOpen, sheetHeightAnim]);
 
   useEffect(() => {
     if (isOnline || !offlineCacheExpiresAt) return;
@@ -68,6 +89,9 @@ export function AppHeader() {
 
   useEffect(() => {
     if (notifOpen) {
+      setNotifExpanded(false);
+      notifExpandedRef.current = false;
+      sheetHeightAnim.setValue(defaultSheetHeightRef.current);
       sheetAnim.setValue(0);
       Animated.spring(sheetAnim, {
         toValue: 1,
@@ -76,7 +100,18 @@ export function AppHeader() {
         bounciness: 5,
       }).start();
     }
-  }, [notifOpen, sheetAnim]);
+  }, [notifOpen, sheetAnim, sheetHeightAnim]);
+
+  const animateSheetExpanded = (expand: boolean) => {
+    setNotifExpanded(expand);
+    notifExpandedRef.current = expand;
+    Animated.spring(sheetHeightAnim, {
+      toValue: expand ? expandedSheetHeightRef.current : defaultSheetHeightRef.current,
+      useNativeDriver: false,
+      speed: 22,
+      bounciness: 4,
+    }).start();
+  };
 
   const closeNotifications = () => {
     Animated.timing(sheetAnim, {
@@ -84,8 +119,30 @@ export function AppHeader() {
       duration: 180,
       easing: Easing.in(Easing.cubic),
       useNativeDriver: USE_NATIVE_DRIVER,
-    }).start(() => setNotifOpen(false));
+    }).start(() => {
+      setNotifExpanded(false);
+      notifExpandedRef.current = false;
+      setNotifOpen(false);
+    });
   };
+
+  const sheetPanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_evt, gesture) =>
+        Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderRelease: (_evt, gesture) => {
+        if (gesture.dy < -35) {
+          animateSheetExpanded(true);
+        } else if (gesture.dy > 60) {
+          if (notifExpandedRef.current) {
+            animateSheetExpanded(false);
+          } else {
+            closeNotifications();
+          }
+        }
+      },
+    })
+  ).current;
 
   const topPad = Platform.OS === 'web' ? 10 : Math.max(insets.top, Space.sm);
   const threshold = state.scoringRules?.restrictionThreshold ?? 50;
@@ -390,28 +447,50 @@ export function AppHeader() {
                 transform: [{ translateY: sheetTranslateY }],
               },
             ]}>
-            <View style={{ backgroundColor: palette.glassBgStrong }}>
-              <IOSSheetHeader
-                title="Értesítések"
-                leftLabel="Bezárás"
-                onClose={closeNotifications}
-                rightAction={
-                  unreadNotificationsCount > 0 ? (
-                    <Pressable
-                      onPress={markAllNotificationsRead}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                      <Text style={[styles.markAllText, { color: palette.primaryText }]}>
-                        Mind olvasott
-                      </Text>
-                    </Pressable>
-                  ) : undefined
-                }
-              />
-            </View>
+            <Animated.View
+              style={{
+                height: sheetHeightAnim,
+                maxHeight: '100%',
+              }}>
+              <View
+                {...sheetPanResponder.panHandlers}
+                style={{ backgroundColor: palette.glassBgStrong }}>
+                <Pressable
+                  onPress={() => animateSheetExpanded(!notifExpanded)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    notifExpanded ? 'Értesítések összecsukása' : 'Értesítések kinyitása teljes magasságra'
+                  }
+                  style={styles.grabberTapZone}>
+                  <View style={[styles.grabberPill, { backgroundColor: palette.surfaceMuted }]} />
+                </Pressable>
+                <IOSSheetHeader
+                  title="Értesítések"
+                  leftLabel="Bezárás"
+                  showGrabber={false}
+                  onClose={closeNotifications}
+                  rightAction={
+                    unreadNotificationsCount > 0 ? (
+                      <Pressable
+                        onPress={markAllNotificationsRead}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                        <Text style={[styles.markAllText, { color: palette.primaryText }]}>
+                          Mind olvasott
+                        </Text>
+                      </Pressable>
+                    ) : undefined
+                  }
+                />
+              </View>
 
-            <ScrollView contentContainerStyle={styles.notifList}>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={[
+                  styles.notifList,
+                  { paddingBottom: Math.max(insets.bottom + 28, 44) },
+                ]}>
               {userNotifications.length === 0 ? (
                 <IOSGroupedCard style={styles.emptyCard}>
                   <View style={[styles.emptyIconCircle, { backgroundColor: palette.primarySoft }]}>
@@ -496,6 +575,7 @@ export function AppHeader() {
                 </IOSGroupedCard>
               )}
             </ScrollView>
+            </Animated.View>
           </Animated.View>
         </View>
       </Modal>
@@ -632,10 +712,23 @@ const styles = StyleSheet.create({
   modalSheet: {
     width: '100%',
     maxWidth: 560,
-    maxHeight: '84%',
+    maxHeight: '94%',
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     overflow: 'hidden',
+  },
+  grabberTapZone: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 10,
+    paddingBottom: 6,
+    minHeight: 28,
+  },
+  grabberPill: {
+    width: 42,
+    height: 5,
+    borderRadius: 3,
   },
   markAllText: {
     fontSize: 14,

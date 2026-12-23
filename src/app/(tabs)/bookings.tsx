@@ -173,9 +173,12 @@ export default function BookingsScreen() {
   const requestCancel = (booking: Booking) => {
     const free = isFreeCancellation(booking);
     const courtName = state.courts.find((c) => c.id === booking.courtId)?.name ?? 'Pálya';
-    const msg = free
-      ? `Biztosan lemondod a(z) ${courtName} (${booking.date} ${formatHourRange(booking.hour)}) foglalást? 24 órán kívül pontlevonás nélkül lemondható.`
-      : `Figyelem! A kezdésig kevesebb mint 24 óra van hátra. Késői lemondás esetén −${lateCancelPenalty} megbízhatósági pont levonásra kerül.`;
+    const isStaffCancel = isReceptionist && booking.userId !== currentUser?.id;
+    const msg = isStaffCancel
+      ? `Biztosan lemondod ${booking.userName} foglalását (${courtName}, ${booking.date} ${formatHourRange(booking.hour)})? (Pontlevonás nem történik.)`
+      : free
+        ? `Biztosan lemondod a(z) ${courtName} (${booking.date} ${formatHourRange(booking.hour)}) foglalást? 24 órán kívül pontlevonás nélkül lemondható.`
+        : `Figyelem! A kezdésig kevesebb mint 24 óra van hátra. Késői lemondás esetén −${lateCancelPenalty} megbízhatósági pont levonásra kerül.`;
 
     const runCancel = async () => {
       const res = await cancelBooking(booking.id);
@@ -251,7 +254,10 @@ export default function BookingsScreen() {
     const court = state.courts.find((c) => c.id === booking.courtId);
     const sport = court?.sport ?? 'egyeb';
     const free = isFreeCancellation(booking);
-    const isUpcoming = getBookingStartDate(booking).getTime() >= Date.now() - 60 * 60 * 1000;
+    const canCancelBeforeStart =
+      booking.status === 'active' &&
+      (booking.checkedInCount ?? 0) === 0 &&
+      getBookingStartDate(booking).getTime() > Date.now();
     const perPerson = Math.round(booking.totalPrice / Math.max(1, booking.participantsCount));
     const statusBadge = getStatusPresentation(booking);
 
@@ -533,6 +539,16 @@ export default function BookingsScreen() {
                     />
                   </View>
                 ) : null}
+                {canCancelBeforeStart ? (
+                  <IOSButton
+                    label="Lemondás"
+                    icon="close-circle-outline"
+                    variant="destructive"
+                    compact
+                    fullWidth
+                    onPress={() => requestCancel(booking)}
+                  />
+                ) : null}
               </View>
             ) : null}
 
@@ -547,7 +563,7 @@ export default function BookingsScreen() {
             ) : null}
           </View>
 
-          {mode === 'player' && booking.status === 'active' && isUpcoming && isOwnBooking ? (
+          {mode === 'player' && canCancelBeforeStart && isOwnBooking ? (
             <>
               <IOSSeparator inset={Space.lg} />
               <View style={[styles.cardActions, isCompact && styles.cardActionsCompact]}>

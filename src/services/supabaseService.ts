@@ -75,6 +75,7 @@ interface DbCourtRow {
   recommended_capacity: number;
   parent_court_id: string | null;
   is_divisible_parent: boolean;
+  is_archived?: boolean;
 }
 
 interface DbClosureRow {
@@ -164,6 +165,7 @@ function mapCourt(row: DbCourtRow): Court {
     recommendedCapacity: row.recommended_capacity,
     parentCourtId: row.parent_court_id,
     isDivisibleParent: row.is_divisible_parent,
+    isArchived: Boolean(row.is_archived),
   };
 }
 
@@ -274,6 +276,9 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
   }
 
   const today = new Date();
+  const historyStart = new Date(today);
+  historyStart.setDate(today.getDate() - 45);
+  const historyStartKey = toDateKey(historyStart);
   const endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 21);
 
   const [
@@ -284,7 +289,6 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     courtsRes,
     closuresRes,
     bookingsRes,
-    participantsRes,
     auditLogsRes,
     busySlotsRes,
     holdsRes,
@@ -317,7 +321,7 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     supabase
       .from('courts')
       .select(
-        'id, name, sport, hourly_rate, open_hour, close_hour, recommended_capacity, parent_court_id, is_divisible_parent'
+        'id, name, sport, hourly_rate, open_hour, close_hour, recommended_capacity, parent_court_id, is_divisible_parent, is_archived'
       )
       .order('created_at', { ascending: true }),
     supabase
@@ -329,13 +333,9 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
       .select(
         'id, court_id, user_id, user_name, guest_phone, recorded_by, booking_date, booking_hour, participants_count, total_price, status, invite_token, checked_in_count, attendance_bonus_awarded, no_show_penalty_applied, no_show_reverted_at, no_show_revert_reason, no_show_reverted_by, completed_at, created_at, cancelled_at'
       )
-      .order('booking_date', { ascending: true }),
-    supabase
-      .from('booking_participants')
-      .select(
-        'id, booking_id, user_id, guest_key, display_name, is_organizer, rsvp_status, rsvp_at, checked_in_at, checked_out_at, check_in_method, checked_in_by, check_in_distance_meters'
-      )
-      .order('rsvp_at', { ascending: true }),
+      .gte('booking_date', historyStartKey)
+      .order('booking_date', { ascending: false })
+      .limit(1000),
     supabase
       .from('checkin_audit_logs')
       .select('id, booking_id, participant_id, actor_user_id, action, details, created_at')
@@ -360,6 +360,19 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
   if (closuresRes.error) throw new Error(closuresRes.error.message);
   if (bookingsRes.error) throw new Error(bookingsRes.error.message);
 
+  const visibleBookingRows = (bookingsRes.data ?? []) as DbBookingRow[];
+  const visibleBookingIds = visibleBookingRows.map((row) => row.id);
+  const participantsRes =
+    visibleBookingIds.length > 0
+      ? await supabase
+          .from('booking_participants')
+          .select(
+            'id, booking_id, user_id, guest_key, display_name, is_organizer, rsvp_status, rsvp_at, checked_in_at, checked_out_at, check_in_method, checked_in_by, check_in_distance_meters'
+          )
+          .in('booking_id', visibleBookingIds)
+          .order('rsvp_at', { ascending: true })
+      : { data: [] as DbParticipantRow[], error: null };
+
   const profileRow = profileRes.data as DbProfileRow;
   if (!profileRow.is_active) {
     throw new Error(INACTIVE_MESSAGE);
@@ -375,7 +388,7 @@ export async function fetchAuthenticatedBundle(userId: string): Promise<Supabase
     })
   );
 
-  const ownAndVisibleBookings = ((bookingsRes.data ?? []) as DbBookingRow[]).map(mapBooking);
+  const ownAndVisibleBookings = visibleBookingRows.map(mapBooking);
   const busySlots = (busySlotsRes.data ?? []) as DbBusySlotRow[];
 
   // Merge non-own busy slots without exposing other players' PII

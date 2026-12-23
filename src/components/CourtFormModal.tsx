@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   IOSBanner,
@@ -53,6 +54,7 @@ export function CourtFormModal({
   onSave,
 }: CourtFormModalProps) {
   const { palette, isDark } = useAppPalette();
+  const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [sport, setSport] = useState<SportType>('foci');
   const [hourlyRate, setHourlyRate] = useState('3500');
@@ -149,7 +151,12 @@ export function CourtFormModal({
             />
           </View>
 
-          <ScrollView contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            contentContainerStyle={[
+              styles.formBody,
+              { paddingBottom: Math.max(insets.bottom + 24, 36) },
+            ]}
+            keyboardShouldPersistTaps="handled">
             {/* Basic info */}
             <View>
               <IOSSectionHeader title="Alapadatok" />

@@ -55,7 +55,7 @@ export default function RegisterScreen() {
       }
       if (res.data.needsEmailConfirmation) {
         setInfoMsg(
-          'A fiók létrejött. Az azonnali belépéshez kapcsold ki a Confirm email opciót a Supabase Auth beállításokban.'
+          'A fiókod létrejött! Ellenőrizd az e-mail-fiókodat a megerősítő linkért, majd jelentkezz be.'
         );
       }
     } finally {

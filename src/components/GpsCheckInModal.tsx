@@ -140,7 +140,7 @@ function GpsCheckInModalBody({
                     GDPR helyadat-tájékoztató
                   </Text>
                   <Text style={[IOSType.footnote, { color: palette.textMuted }]}>
-                    Adatvédelmi garancia (US-05)
+                    Adatvédelmi garancia
                   </Text>
                 </View>
               </View>

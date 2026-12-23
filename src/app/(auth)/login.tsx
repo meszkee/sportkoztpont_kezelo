@@ -29,13 +29,17 @@ import { DEMO_ACCOUNTS, DemoAccountPreset } from '@/data/seedData';
 type Step = 'intro' | 'form';
 
 export default function LoginScreen() {
-  const { syncError, isOnline, login, quickLoginDemo } = useAppStore();
+  const { backendMode, syncError, isOnline, login, quickLoginDemo, requestPasswordReset } =
+    useAppStore();
+  const showDemoAccounts =
+    backendMode === 'local' || __DEV__ || process.env.EXPO_PUBLIC_SHOW_DEMO === 'true';
 
   const [step, setStep] = useState<Step>('intro');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const sheet = useRef(new Animated.Value(0)).current;
@@ -59,6 +63,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     setError(null);
+    setInfo(null);
     setSubmitting(true);
     try {
       const res = await login(email, password);
@@ -68,8 +73,25 @@ export default function LoginScreen() {
     }
   };
 
+  const handleForgotPassword = async () => {
+    setError(null);
+    setInfo(null);
+    setSubmitting(true);
+    try {
+      const res = await requestPasswordReset(email);
+      if (!res.ok) {
+        setError(res.error ?? 'Sikertelen jelszó-visszaállítás.');
+        return;
+      }
+      setInfo(res.data ?? 'Elküldtük a jelszó-visszaállító linket.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleQuickLogin = async (acc: DemoAccountPreset) => {
     setError(null);
+    setInfo(null);
     setSubmitting(true);
     try {
       const res = await quickLoginDemo(acc.id);
@@ -161,6 +183,7 @@ export default function LoginScreen() {
                   />
                 ) : null}
                 {error ? <IOSBanner tone="danger" text={error} /> : null}
+                {info ? <IOSBanner tone="info" text={info} /> : null}
                 {syncError ? <IOSBanner tone="danger" text={syncError} /> : null}
 
                 <View style={styles.field}>
@@ -199,6 +222,14 @@ export default function LoginScreen() {
                       <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={20} color="#8D98B8" />
                     </Pressable>
                   </View>
+                  <Pressable
+                    onPress={handleForgotPassword}
+                    disabled={submitting}
+                    accessibilityRole="button"
+                    accessibilityLabel="Elfelejtett jelszó?"
+                    style={({ pressed }) => [styles.forgotBtn, pressed && { opacity: 0.7 }]}>
+                    <Text style={styles.forgotText}>Elfelejtett jelszó?</Text>
+                  </Pressable>
                 </View>
 
                 <GlowButton
@@ -209,17 +240,21 @@ export default function LoginScreen() {
                   style={styles.fullWidth}
                 />
 
-                <Text style={styles.demoTitle}>Gyors belépés demó fiókkal</Text>
-                <View style={styles.demoGrid}>
-                  {DEMO_ACCOUNTS.map((acc) => (
-                    <DemoPill
-                      key={acc.id}
-                      acc={acc}
-                      disabled={submitting}
-                      onPress={() => handleQuickLogin(acc)}
-                    />
-                  ))}
-                </View>
+                {showDemoAccounts ? (
+                  <>
+                    <Text style={styles.demoTitle}>Gyors belépés demó fiókkal</Text>
+                    <View style={styles.demoGrid}>
+                      {DEMO_ACCOUNTS.map((acc) => (
+                        <DemoPill
+                          key={acc.id}
+                          acc={acc}
+                          disabled={submitting}
+                          onPress={() => handleQuickLogin(acc)}
+                        />
+                      ))}
+                    </View>
+                  </>
+                ) : null}
 
                 <Text style={styles.register}>
                   Még nincs fiókod?{' '}
@@ -394,4 +429,6 @@ const styles = StyleSheet.create({
   demoRole: { fontFamily: Fonts.regular, fontSize: 11, color: '#8D98B8' },
   register: { fontFamily: Fonts.regular, fontSize: 13, color: '#8D98B8', textAlign: 'center' },
   registerLink: { fontFamily: Fonts.bold, color: '#B9C9FF' },
+  forgotBtn: { alignSelf: 'flex-end', paddingVertical: 4, paddingHorizontal: 4 },
+  forgotText: { fontFamily: Fonts.medium, fontSize: 12.5, color: '#B9C9FF' },
 });

@@ -44,7 +44,7 @@ export function FloatingTabBar({
   const { palette, isDark } = useAppPalette();
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const bottom = Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 10);
+  const bottom = Platform.OS === 'web' ? 12 : Math.max(insets.bottom + 14, 30);
   const routes = state.routes.filter((r) => !hidden.includes(r.name));
 
   const wrapBg = isDark ? '#070B14' : palette.canvas;

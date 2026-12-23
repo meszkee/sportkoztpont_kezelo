@@ -5,10 +5,19 @@ import { supabase } from '@/lib/supabase';
 import type { SlotState } from '@/types/domain';
 import { isWaitlistOpen } from '@/utils/waitlist';
 
-export type WaitlistAction = (slot: SlotState) => { label: string; join?: () => void } | undefined;
+export type WaitlistAction = (
+  slot: SlotState
+) => { label: string; join?: () => void; leave?: () => void } | undefined;
 
 export function useWaitlist() {
-  const { currentUser, backendMode, state, isOnline, enqueueLocalPlayer } = useAppStore();
+  const {
+    currentUser,
+    backendMode,
+    state,
+    isOnline,
+    enqueueLocalPlayer,
+    leaveLocalWaitlist,
+  } = useAppStore();
   const player = currentUser?.role === 'player' ? currentUser.id : null;
   const [positions, setPositions] = useState<Record<string, number>>({});
   const [waitlistError, setError] = useState<string | null>(null);
@@ -49,8 +58,39 @@ export function useWaitlist() {
     const place = backendMode === 'local'
       ? (state.waitlists?.[booking.id]?.indexOf(player) ?? -1) + 1
       : positions[key];
-    if (place) return { label: place + '. hely' };
     if (pending === key) return { label: 'Mentés…' };
+    if (place) {
+      if (backendMode === 'supabase' && !isOnline) return { label: `${place}. hely` };
+      async function leave() {
+        if (!booking || !player || pending) return;
+        setError(null);
+        if (backendMode === 'local') {
+          leaveLocalWaitlist(booking.id);
+          return;
+        }
+        if (!supabase) return;
+        setPending(key);
+        try {
+          const { error } = await supabase.rpc('leave_waitlist', {
+            p_court: booking.courtId,
+            p_date: booking.date,
+            p_hour: booking.hour,
+          });
+          if (error) throw new Error();
+          setPositions(prev => {
+            const copy = { ...prev };
+            delete copy[key];
+            return copy;
+          });
+          setRefresh(value => value + 1);
+        } catch {
+          setError('A leiratkozás sikertelen. Próbáld újra.');
+        } finally {
+          setPending(null);
+        }
+      }
+      return { label: `${place}. hely ×`, leave: pending ? undefined : leave };
+    }
     if (backendMode === 'supabase' && !isOnline) return { label: 'Foglalt' };
 
     async function join() {

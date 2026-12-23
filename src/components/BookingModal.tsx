@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AnimatedPressable } from '@/components/glass/GlassPrimitives';
 import {
@@ -61,6 +62,7 @@ export function BookingModal({
   onSuccess,
 }: BookingModalProps) {
   const { palette, isDark } = useAppPalette();
+  const insets = useSafeAreaInsets();
   const { state, currentUser, createBooking } = useAppStore();
   const [participants, setParticipants] = useState(10);
   const [error, setError] = useState<string | null>(null);
@@ -318,7 +320,11 @@ export function BookingModal({
               </Text>
             </View>
           ) : (
-            <ScrollView contentContainerStyle={styles.body}>
+            <ScrollView
+              contentContainerStyle={[
+                styles.body,
+                { paddingBottom: Math.max(insets.bottom + 32, 48) },
+              ]}>
               {parentCourt || childCourts.length > 0 ? (
                 <IOSBanner
                   tone="info"
@@ -441,7 +447,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   heroWrap: {
-    height: 168,
+    height: 146,
     justifyContent: 'space-between',
     padding: Space.md,
     overflow: 'hidden',
@@ -547,7 +553,7 @@ const styles = StyleSheet.create({
   body: {
     padding: Space.lg,
     paddingBottom: Space.xxl,
-    gap: Space.md,
+    gap: 12,
   },
   priceRow: {
     flexDirection: 'row',

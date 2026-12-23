@@ -53,6 +53,7 @@ export interface Court {
   recommendedCapacity: number;
   parentCourtId?: string | null;
   isDivisibleParent?: boolean;
+  isArchived?: boolean;
 }
 
 export interface CourtClosure {

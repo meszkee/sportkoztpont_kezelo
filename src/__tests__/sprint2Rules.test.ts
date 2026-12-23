@@ -18,6 +18,7 @@ import {
   getSlotState,
   toDateKey,
 } from '../utils/bookingRules';
+import { normalizePhone } from '../utils/crypto';
 
 test('US-05 Haversine distance checks 150 m perimeter accurately', () => {
   const centerLat = 47.4735;
@@ -282,4 +283,21 @@ test('US-12 Divisible hall mutual exclusion stays intact', () => {
     new Date(2026, 11, 2, 10, 0, 0)
   );
   assert.equal(childSlot.kind, 'booked');
+});
+
+test('Phone normalization handles Serbian and Hungarian mobile formats cleanly', () => {
+  // Serbian mobile numbers (9–10 digits starting with 06)
+  assert.equal(normalizePhone('063 123 4567'), '381631234567');
+  assert.equal(normalizePhone('+381 63 123 4567'), '381631234567');
+  assert.equal(normalizePhone('00381631234567'), '381631234567');
+  assert.equal(normalizePhone('064 123 456'), '38164123456');
+
+  // Hungarian mobile numbers (11 digits: 06 + 20/30/31/50/70 + 7 digits)
+  assert.equal(normalizePhone('06301112233'), '36301112233');
+  assert.equal(normalizePhone('+36 30 111 2233'), '36301112233');
+  assert.equal(normalizePhone('0036301112233'), '36301112233');
+  assert.equal(normalizePhone('06 70 444 5566'), '36704445566');
+
+  // Serbian 063... and Hungarian +36 3... must never collide
+  assert.ok(normalizePhone('063 123 4567') !== normalizePhone('+36 31 234 567'));
 });

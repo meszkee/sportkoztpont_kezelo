@@ -124,6 +124,7 @@ export default function ManagerAdminScreen() {
     );
   }
 
+  const activeCourts = state.courts.filter((c) => !c.isArchived);
   const activeBookingsCount = state.bookings.filter((b) => b.status === 'active').length;
 
   const handleLatChange = (text: string) => {
@@ -265,7 +266,7 @@ export default function ManagerAdminScreen() {
                   <Text style={styles.opsKpiLabel} numberOfLines={1}>
                     Pályák
                   </Text>
-                  <Text style={[styles.opsKpiVal, IOSType.tabular]}>{state.courts.length}</Text>
+                  <Text style={[styles.opsKpiVal, IOSType.tabular]}>{activeCourts.length}</Text>
                 </View>
                 <View
                   style={[
@@ -303,8 +304,8 @@ export default function ManagerAdminScreen() {
           <View>
             <IOSSectionHeader title="Pályák" />
             <IOSGroupedCard>
-              {state.courts.map((court, idx) => {
-                const rel = getRelatedCourtIds(court, state.courts);
+              {activeCourts.map((court, idx) => {
+                const rel = getRelatedCourtIds(court, activeCourts);
                 const sportAccent = getSportAccent(court.sport, isDark);
                 return (
                   <React.Fragment key={court.id}>
@@ -556,7 +557,7 @@ export default function ManagerAdminScreen() {
 
           {/* Scoring Rules Configuration (US-14 / AGI-40) */}
           <View style={styles.centerSection}>
-            <IOSSectionHeader title="Pontrendszer szabályai (US-14)" />
+            <IOSSectionHeader title="Pontrendszer szabályai" />
             <IOSGroupedCard style={styles.settingsCard}>
               <IOSBanner
                 tone="info"
@@ -672,7 +673,7 @@ export default function ManagerAdminScreen() {
       <CourtFormModal
         visible={courtModalVisible}
         editingCourt={editingCourt}
-        allCourts={state.courts}
+        allCourts={activeCourts}
         onClose={() => setCourtModalVisible(false)}
         onSave={async (input) => {
           const res = editingCourt

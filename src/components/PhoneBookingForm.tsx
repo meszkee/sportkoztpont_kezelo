@@ -19,16 +19,17 @@ export function PhoneBookingForm({ selectedDate, onBooked, onClose }: Props) {
   const { state, backendMode, isOnline, createPhoneBooking } = useAppStore();
   const { palette } = useAppPalette();
   const dates = getUpcomingDates();
+  const activeCourts = state.courts.filter((c) => !c.isArchived);
   const [phone, setPhone] = useState('');
   const [customer, setCustomer] = useState<PhoneCustomer | null>(null);
   const [guestName, setGuestName] = useState('');
-  const [courtId, setCourtId] = useState(state.courts[0]?.id);
+  const [courtId, setCourtId] = useState(activeCourts[0]?.id);
   const [date, setDate] = useState(selectedDate < dates[0].dateKey ? dates[0].dateKey : selectedDate);
   const [hour, setHour] = useState<number | null>(null);
   const [count, setCount] = useState('1');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const court = state.courts.find(c => c.id === courtId);
+  const court = activeCourts.find(c => c.id === courtId);
   const hours = court ? Array.from({ length: court.closeHour - court.openHour }, (_, i) => court.openHour + i)
     .filter(h => isPhoneSlotFree(state, court, date, h)) : [];
   const blocked = customer && !customer.playerId && customer.noShows >= 2;
@@ -122,7 +123,7 @@ export function PhoneBookingForm({ selectedDate, onBooked, onClose }: Props) {
           )}
           <Text style={label}>Pálya</Text>
           <View style={styles.wrap}>
-            {state.courts.map(c => choice(c.id, c.name, c.id === courtId, () => {
+            {activeCourts.map(c => choice(c.id, c.name, c.id === courtId, () => {
               setCourtId(c.id);
               setHour(null);
               setError('');

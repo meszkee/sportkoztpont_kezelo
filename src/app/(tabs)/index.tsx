@@ -83,9 +83,10 @@ export default function CalendarBookingScreen() {
   const dates = useMemo(() => getUpcomingDates(14), []);
   const [viewMode, setViewMode] = useState<'browse' | 'book'>('browse');
   const [bookViewMode, setBookViewMode] = useState<'calendar' | 'grid'>('calendar');
+  const activeCourts = useMemo(() => state.courts.filter((c) => !c.isArchived), [state.courts]);
   const [selectedDate, setSelectedDate] = useState(dates[0].dateKey);
   const [sportFilter, setSportFilter] = useState<'all' | SportType>('all');
-  const [selectedCourtId, setSelectedCourtId] = useState<string>(state.courts[0]?.id ?? '');
+  const [selectedCourtId, setSelectedCourtId] = useState<string>(activeCourts[0]?.id ?? '');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('all');
   const [onlyFree, setOnlyFree] = useState(false);
   const [modalTarget, setModalTarget] = useState<{
@@ -102,9 +103,9 @@ export default function CalendarBookingScreen() {
   const dockSlide = useRef(new Animated.Value(0)).current;
 
   const filteredCourts = useMemo(() => {
-    if (sportFilter === 'all') return state.courts;
-    return state.courts.filter((c) => c.sport === sportFilter);
-  }, [state.courts, sportFilter]);
+    if (sportFilter === 'all') return activeCourts;
+    return activeCourts.filter((c) => c.sport === sportFilter);
+  }, [activeCourts, sportFilter]);
 
   useEffect(() => {
     if (filteredCourts.length > 0 && !filteredCourts.some((c) => c.id === selectedCourtId)) {
@@ -119,7 +120,7 @@ export default function CalendarBookingScreen() {
   }, [toast]);
 
   const activeCourt =
-    state.courts.find((c) => c.id === selectedCourtId) ?? filteredCourts[0] ?? null;
+    activeCourts.find((c) => c.id === selectedCourtId) ?? filteredCourts[0] ?? null;
 
   useEffect(() => {
     if (viewMode === 'book' && !activeCourt) {
@@ -204,7 +205,7 @@ export default function CalendarBookingScreen() {
 
   const freeHoursByCourt = useMemo(() => {
     const map: Record<string, number[]> = {};
-    for (const c of state.courts) {
+    for (const c of activeCourts) {
       const hours: number[] = [];
       for (let h = c.openHour; h < c.closeHour; h++) {
         const s = getSlotState(c, selectedDate, h, state.courts, visibleBookings, state.closures, currentUser?.id ?? null);
@@ -213,11 +214,11 @@ export default function CalendarBookingScreen() {
       map[c.id] = hours;
     }
     return map;
-  }, [state.courts, selectedDate, visibleBookings, state.closures, currentUser]);
+  }, [activeCourts, state.courts, selectedDate, visibleBookings, state.closures, currentUser]);
 
   const availableSports = useMemo(
-    () => SPORT_FILTERS.map((f) => f.id).filter((id): id is SportType => id !== 'all' && state.courts.some((c) => c.sport === id)),
-    [state.courts]
+    () => SPORT_FILTERS.map((f) => f.id).filter((id): id is SportType => id !== 'all' && activeCourts.some((c) => c.sport === id)),
+    [activeCourts]
   );
 
   const nextBooking = useMemo(() => {
@@ -620,15 +621,19 @@ export default function CalendarBookingScreen() {
                             scaleFrom={0.98}
                             style={{ width: slotCardWidth }}>
                             <AnimatedPressable
-                              disabled={!isBookable && !queue?.join}
-                              onPress={queue?.join ?? (() =>
+                              disabled={!isBookable && !queue?.join && !queue?.leave}
+                              onPress={queue?.leave ?? queue?.join ?? (() =>
                                 setModalTarget({
                                   court: activeCourt,
                                   dateKey: selectedDate,
                                   hour: slot.hour,
                                 }))}
                               accessibilityRole="button"
-                              accessibilityLabel={`${formatHourRange(slot.hour)}, ${statusLabel}`}
+                              accessibilityLabel={
+                                queue?.leave
+                                  ? `${formatHourRange(slot.hour)}, ${statusLabel}, leiratkozás a várólistáról`
+                                  : `${formatHourRange(slot.hour)}, ${statusLabel}`
+                              }
                               style={[
                                 styles.slotRow,
                                 getGlassStyle(isDark, isBookable ? 'strong' : 'subtle'),

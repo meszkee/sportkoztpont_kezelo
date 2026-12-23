@@ -52,8 +52,10 @@ import {
   checkUserBookingLimit,
   findAffectedBookingsForClosure,
   formatHourRange,
+  getBookingStartDate,
   getSlotState,
   isFreeCancellation,
+  toDateKey,
 } from '@/utils/bookingRules';
 import {
   hashPassword,
@@ -208,10 +210,13 @@ interface AppStoreContextValue {
   verifyEmail: (email: string, code: string) => Promise<ActionResult>;
   refreshSupabaseData: () => Promise<void>;
   createPhoneBooking: (input: PhoneReservation) => Promise<ActionResult>;
+  requestPasswordReset: (email: string) => Promise<ActionResult<string>>;
+  deleteMyAccount: () => Promise<ActionResult>;
   logout: () => Promise<void>;
 
   // Bookings (US-02)
   enqueueLocalPlayer: (bookingId: string) => void;
+  leaveLocalWaitlist: (bookingId: string) => void;
   createBooking: (
     courtId: string,
     dateKey: string,
@@ -1312,9 +1317,25 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       const court = state.courts.find((c) => c.id === courtId);
-      if (!court) return { ok: false, error: 'A kiválasztott pálya nem található.' };
+      if (!court || court.isArchived) {
+        return { ok: false, error: 'Ez a pálya már nem aktív.' };
+      }
+      const nowDate = new Date();
+      const todayKey = toDateKey(nowDate);
+      const maxDate = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() + 13);
+      const maxDateKey = toDateKey(maxDate);
+      if (dateKey < todayKey || dateKey > maxDateKey) {
+        return { ok: false, error: 'Csak a következő 14 napra lehet időpontot foglalni.' };
+      }
       if (hour < court.openHour || hour >= court.closeHour) {
         return { ok: false, error: 'A kiválasztott időpont nyitvatartási időn kívül esik.' };
+      }
+
+      const dayBookingCount = state.bookings.filter(
+        (b) => b.userId === currentUser.id && b.status === 'active' && b.date === dateKey
+      ).length;
+      if (dayBookingCount >= 3) {
+        return { ok: false, error: 'Egy napra legfeljebb 3 aktív foglalásod lehet.' };
       }
 
       const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
@@ -1454,8 +1475,21 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       if (!booking || booking.status !== 'active') {
         return { ok: false, error: 'A foglalás nem található vagy már nem aktív.' };
       }
-      if (booking.userId !== currentUser.id && currentUser.role !== 'manager') {
+      if (
+        booking.userId !== currentUser.id &&
+        currentUser.role !== 'manager' &&
+        currentUser.role !== 'receptionist'
+      ) {
         return { ok: false, error: 'Nincs jogosultságod a foglalás lemondásához.' };
+      }
+      if (
+        (booking.checkedInCount ?? 0) > 0 ||
+        getBookingStartDate(booking).getTime() <= Date.now()
+      ) {
+        return {
+          ok: false,
+          error: 'Megkezdett vagy már bejelentkezett foglalást nem lehet lemondani.',
+        };
       }
 
       const rules = state.scoringRules ?? DEFAULT_SCORING_RULES;
@@ -2833,9 +2867,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         });
         return {
           ...prev,
-          courts: prev.courts
-            .filter((c) => c.id !== courtId)
-            .map((c) => (c.parentCourtId === courtId ? { ...c, parentCourtId: null } : c)),
+          courts: prev.courts.map((c) => {
+            if (c.id === courtId) {
+              return { ...c, isArchived: true, parentCourtId: null, isDivisibleParent: false };
+            }
+            if (c.parentCourtId === courtId) {
+              return { ...c, parentCourtId: null };
+            }
+            return c;
+          }),
           closures: prev.closures.filter((cl) => cl.courtId !== courtId),
           bookings: prev.bookings.map((b) =>
             affectedIds.has(b.id)
@@ -3160,11 +3200,119 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         verifyEmail,
         refreshSupabaseData,
         createPhoneBooking,
+        requestPasswordReset: async (rawEmail: string): Promise<ActionResult<string>> => {
+          const cleanEmail = normalizeEmail(rawEmail);
+          if (!isValidEmail(cleanEmail)) {
+            return { ok: false, error: 'Add meg az érvényes e-mail-címedet a fenti mezőben.' };
+          }
+          if (backendMode === 'supabase' && supabase) {
+            if (!isOnlineRef.current) {
+              return { ok: false, error: 'A jelszó-visszaállításhoz internetkapcsolat szükséges.' };
+            }
+            try {
+              const redirectTo =
+                Platform.OS === 'web' && typeof window !== 'undefined'
+                  ? `${window.location.origin}/login`
+                  : undefined;
+              const { error } = await supabase.auth.resetPasswordForEmail(
+                cleanEmail,
+                redirectTo ? { redirectTo } : undefined
+              );
+              if (error) {
+                return { ok: false, error: error.message };
+              }
+              return {
+                ok: true,
+                data: 'Elküldtük a jelszó-visszaállító linket az e-mail-címedre (ellenőrizd a spam mappát is).',
+              };
+            } catch (err) {
+              return {
+                ok: false,
+                error: err instanceof Error ? err.message : 'Nem sikerült elküldeni a visszaállító linket.',
+              };
+            }
+          }
+          return {
+            ok: true,
+            data: 'Helyi demó módban nincs e-mail küldés — használd a beépített demó fiókokat.',
+          };
+        },
+        deleteMyAccount: async (): Promise<ActionResult> => {
+          if (!currentUser) {
+            return { ok: false, error: 'Nincs bejelentkezett felhasználó.' };
+          }
+          if (currentUser.role !== 'player') {
+            return { ok: false, error: 'Dolgozói fiókot a vezető tud inaktiválni.' };
+          }
+          if (backendMode === 'supabase' && supabase) {
+            if (!isOnlineRef.current) {
+              return { ok: false, error: 'A fiók törléséhez internetkapcsolat szükséges.' };
+            }
+            try {
+              const { error } = await supabase.rpc('delete_my_account');
+              if (error) return { ok: false, error: error.message };
+              await logout();
+              return { ok: true };
+            } catch (err) {
+              return {
+                ok: false,
+                error: err instanceof Error ? err.message : 'A fiók törlése sikertelen.',
+              };
+            }
+          }
+          const nowMs = Date.now();
+          const nowIso = new Date(nowMs).toISOString();
+          updateLocalState((prev) => {
+            const nextWaitlists = { ...(prev.waitlists ?? {}) };
+            for (const key of Object.keys(nextWaitlists)) {
+              const filtered = (nextWaitlists[key] ?? []).filter((id) => id !== currentUser.id);
+              if (filtered.length > 0) nextWaitlists[key] = filtered;
+              else delete nextWaitlists[key];
+            }
+            return {
+              ...prev,
+              bookings: prev.bookings.map((b) =>
+                b.userId === currentUser.id &&
+                b.status === 'active' &&
+                getBookingStartDate(b).getTime() > nowMs
+                  ? { ...b, status: 'cancelled' as const, cancelledAt: nowIso }
+                  : b
+              ),
+              waitlists: nextWaitlists,
+              users: prev.users.map((u) =>
+                u.id === currentUser.id
+                  ? {
+                      ...u,
+                      name: 'Törölt felhasználó',
+                      email: `deleted-${u.id}@deleted.local`,
+                      phone: '',
+                      isActive: false,
+                      blockReason: 'Felhasználó által törölt fiók',
+                    }
+                  : u
+              ),
+            };
+          });
+          await logout();
+          return { ok: true };
+        },
         logout,
         enqueueLocalPlayer: (bookingId) => {
           if (backendMode !== 'local' || !currentUser) return;
           const now = Date.now();
           updateLocalState(prev => joinLocalWaitlist(prev, bookingId, currentUser.id, now));
+        },
+        leaveLocalWaitlist: (bookingId) => {
+          if (backendMode !== 'local' || !currentUser) return;
+          updateLocalState((prev) => {
+            const existing = prev.waitlists?.[bookingId];
+            if (!existing) return prev;
+            const filtered = existing.filter((id) => id !== currentUser.id);
+            const nextWaitlists = { ...(prev.waitlists ?? {}) };
+            if (filtered.length > 0) nextWaitlists[bookingId] = filtered;
+            else delete nextWaitlists[bookingId];
+            return { ...prev, waitlists: nextWaitlists };
+          });
         },
         createBooking,
         cancelBooking,

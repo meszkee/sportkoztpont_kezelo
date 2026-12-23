@@ -117,7 +117,8 @@ export function buildInviteShareUrl(inviteToken: string): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     return `${window.location.origin}/invite/${inviteToken}`;
   }
-  return `palyapont://invite/${inviteToken}`;
+  const baseUrl = (process.env.EXPO_PUBLIC_WEB_URL?.trim() || 'https://palyapont.hu').replace(/\/+$/, '');
+  return `${baseUrl}/invite/${inviteToken}`;
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

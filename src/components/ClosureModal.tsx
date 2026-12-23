@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   IOSBanner,
@@ -25,6 +26,7 @@ interface ClosureModalProps {
 
 export function ClosureModal({ visible, court, onClose, onClosed }: ClosureModalProps) {
   const { palette, isDark } = useAppPalette();
+  const insets = useSafeAreaInsets();
   const { getAffectedBookingsForClosure, createClosure } = useAppStore();
 
   const todayKey = toDateKey(new Date());
@@ -101,7 +103,12 @@ export function ClosureModal({ visible, court, onClose, onClosed }: ClosureModal
             <IOSSheetHeader title="Pálya lezárása" subtitle={court.name} onClose={onClose} />
           </View>
 
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            contentContainerStyle={[
+              styles.body,
+              { paddingBottom: Math.max(insets.bottom + 24, 36) },
+            ]}
+            keyboardShouldPersistTaps="handled">
             <View>
               <IOSSectionHeader title="Időtartam és indoklás" />
               <IOSGroupedCard>
