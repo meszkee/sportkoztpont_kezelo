@@ -4,10 +4,10 @@ import { SportType, UserRole } from '@/types/domain';
 
 export const Palette = {
   light: {
-    canvas: '#EEF2FA',
+    canvas: '#F5F7FB',
     surface: Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.86)' : '#FFFFFF',
     surfaceElevated: Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.96)' : '#FFFFFF',
-    surfaceSubtle: '#F1F5FB',
+    surfaceSubtle: '#F1F4F9',
     surfaceMuted: '#DCE3F0',
     chromeBg: Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.88)' : '#FFFFFF',
     separator: 'rgba(15, 23, 42, 0.08)',

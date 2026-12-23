@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -24,7 +23,6 @@ import {
   IOSGroupedCard,
   IOSSectionHeader,
   IOSSegmentedControl,
-  IOSSeparator,
 } from '@/components/ios/IOSPrimitives';
 import { ParticipantsLivePanel } from '@/components/ParticipantsLivePanel';
 import { PhoneBookingForm } from '@/components/PhoneBookingForm';
@@ -32,14 +30,12 @@ import { RevertNoShowModal } from '@/components/RevertNoShowModal';
 import { SportIcon } from '@/components/SportIcon';
 import {
   getGlassStyle,
-  getHeroScrimStyle,
+  getSportAccent,
   getWebBlurStyle,
   IOSType,
   Radius,
   Space,
-  SPORT_META,
 } from '@/constants/designSystem';
-import { SPORT_IMAGES } from '@/constants/sportMedia';
 import { useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { Booking, BookingParticipant } from '@/types/domain';
 import {
@@ -233,26 +229,31 @@ export default function BookingsScreen() {
 
   const getStatusPresentation = (booking: Booking) => {
     if (booking.status === 'cancelled') {
-      return { text: 'Lemondva', bg: palette.darkGlassBg, fg: '#FFFFFF' };
+      return { text: 'Lemondva', bg: palette.bookedBg, fg: palette.bookedText };
     }
     if (booking.status === 'cancelled_by_closure') {
-      return { text: 'Pályalezárás', bg: palette.warning, fg: '#FFFFFF' };
+      return { text: 'Lezárva', bg: palette.closedBg, fg: palette.closedText };
     }
     if (booking.status === 'no_show') {
-      return { text: 'No-show', bg: palette.danger, fg: '#FFFFFF' };
+      return { text: 'No-show', bg: palette.dangerSoft, fg: palette.dangerText };
     }
     if (booking.status === 'completed') {
-      return { text: 'Teljesítve', bg: palette.primary, fg: '#FFFFFF' };
+      return { text: 'Teljesítve', bg: palette.ownBg, fg: palette.ownText };
     }
     if (isBookingLiveNow(booking)) {
-      return { text: 'Élő / Check-in nyitva', bg: palette.accent, fg: palette.accentText };
+      return {
+        text: 'Élő',
+        bg: palette.accentSoft,
+        fg: isDark ? palette.accent : '#9A4D00',
+      };
     }
-    return { text: 'Aktív', bg: palette.accent, fg: palette.accentText };
+    return { text: 'Aktív', bg: palette.freeBg, fg: palette.freeText };
   };
 
   const renderCard = (booking: Booking, index: number, mode: 'player' | 'reception') => {
     const court = state.courts.find((c) => c.id === booking.courtId);
     const sport = court?.sport ?? 'egyeb';
+    const sportAccent = getSportAccent(sport, isDark);
     const free = isFreeCancellation(booking);
     const canCancelBeforeStart =
       booking.status === 'active' &&
@@ -269,38 +270,33 @@ export default function BookingsScreen() {
       : undefined;
     const alreadyCheckedIn = Boolean(myParticipant?.checkedInAt);
     const isOwnBooking = currentUser?.id === booking.userId;
+    const showOrganizerLine = mode === 'reception' || !isOwnBooking;
 
     return (
       <FadeSlideIn
         key={`${mode}-${segment}-${booking.id}`}
-        delay={Math.min(index * 45, 240)}
-        duration={300}
-        distance={14}>
+        delay={Math.min(index * 35, 210)}
+        duration={260}
+        distance={10}>
         <IOSGroupedCard style={styles.card}>
-          {/* Photo Banner Header */}
-          <View style={styles.ticketPhotoBanner}>
-            <Image
-              source={SPORT_IMAGES[sport]}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              transition={260}
-            />
-            <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
-
-            <View style={styles.bannerTop}>
-              <View
-                style={[
-                  styles.sportPill,
-                  {
-                    backgroundColor: palette.darkGlassBg,
-                    borderColor: palette.darkGlassBorder,
-                  },
-                  getWebBlurStyle(12),
-                ]}>
-                <SportIcon sport={sport} size={13} color={palette.accent} />
-                <Text style={styles.sportPillText}>{SPORT_META[sport].label}</Text>
+          <View style={styles.cardDetails}>
+            {/* Header Row */}
+            <View style={styles.cardTopRow}>
+              <View style={[styles.sportIconBadge, { backgroundColor: sportAccent.softBg }]}>
+                <SportIcon sport={sport} size={16} color={sportAccent.color} />
               </View>
-
+              <View style={styles.cardTitleWrap}>
+                <Text
+                  style={[IOSType.headline, { color: palette.text }]}
+                  numberOfLines={1}>
+                  {court?.name ?? 'Törölt pálya'}
+                </Text>
+                <Text
+                  style={[IOSType.caption, IOSType.tabular, { color: palette.textMuted }]}
+                  numberOfLines={1}>
+                  {booking.date} · {formatHourRange(booking.hour)}
+                </Text>
+              </View>
               <View style={[styles.statusBadge, { backgroundColor: statusBadge.bg }]}>
                 <Text style={[styles.statusText, { color: statusBadge.fg }]}>
                   {statusBadge.text}
@@ -308,54 +304,43 @@ export default function BookingsScreen() {
               </View>
             </View>
 
-            <Text style={styles.ticketCourtTitle} numberOfLines={1}>
-              {court?.name ?? 'Törölt pálya'}
-            </Text>
-          </View>
-
-          <View style={styles.cardDetails}>
-            <View style={styles.topMetaRow}>
-              <View
-                style={[
-                  styles.dateTimeBox,
-                  {
-                    backgroundColor: palette.primarySoft,
-                    borderColor: palette.freeBorder,
-                  },
-                ]}>
-                <Ionicons name="time-outline" size={16} color={palette.primaryText} />
-                <Text style={[styles.dateTimeText, IOSType.tabular, { color: palette.primaryText }]}>
-                  {booking.date} • {formatHourRange(booking.hour)}
+            {/* Concise Single-Line Price & Meta */}
+            <View style={styles.metaStack}>
+              <View style={styles.metaInlineRow}>
+                <Text
+                  style={[
+                    IOSType.footnote,
+                    IOSType.tabular,
+                    styles.metaFlex,
+                    { color: palette.textSecondary },
+                  ]}
+                  numberOfLines={1}>
+                  {formatCurrency(booking.totalPrice)} · {booking.participantsCount} fő (~
+                  {formatCurrency(perPerson)}/fő) · helyszíni fizetés
                 </Text>
+                {alreadyCheckedIn ? (
+                  <View style={styles.inlineChecked}>
+                    <Ionicons name="checkmark-circle" size={13} color={palette.freeText} />
+                    <Text style={[styles.inlineCheckedText, { color: palette.freeText }]}>
+                      Bejelentkezve
+                    </Text>
+                  </View>
+                ) : null}
               </View>
 
-              {alreadyCheckedIn ? (
-                <View style={[styles.checkedInPill, { backgroundColor: palette.freeBg }]}>
-                  <Ionicons name="checkmark-circle" size={14} color={palette.freeText} />
-                  <Text style={[styles.checkedInPillText, { color: palette.freeText }]}>
-                    Bejelentkezve
-                  </Text>
-                </View>
+              {showOrganizerLine ? (
+                <Text
+                  style={[IOSType.caption, { color: palette.textMuted }]}
+                  numberOfLines={1}>
+                  Foglaló: <Text style={{ color: palette.text, fontWeight: '600' }}>{booking.userName}</Text>
+                  {mode === 'reception' && booking.recordedBy
+                    ? booking.guestPhone
+                      ? ` · Tel. +${booking.guestPhone}`
+                      : ' · Telefonos'
+                    : ''}
+                </Text>
               ) : null}
             </View>
-
-            {mode === 'reception' || !isOwnBooking ? (
-              <View style={styles.metaRow}>
-                <Ionicons name="person-outline" size={15} color={palette.textMuted} />
-                <Text style={[IOSType.subhead, { color: palette.textSecondary }]}>
-                  Foglaló: <Text style={{ fontWeight: '700', color: palette.text }}>{booking.userName}</Text>
-                </Text>
-              </View>
-            ) : null}
-
-            {mode === 'reception' && booking.recordedBy && (
-              <View style={styles.metaRow}>
-                <Ionicons name="call-outline" size={15} color={palette.textMuted} />
-                <Text style={[IOSType.subhead, { color: palette.textSecondary }]}>
-                  {booking.guestPhone ? 'Vendég • +' + booking.guestPhone : 'Telefonos foglalás • Játékos'}
-                </Text>
-              </View>
-            )}
 
             {booking.noShowRevertReason ? (
               <IOSBanner
@@ -365,28 +350,7 @@ export default function BookingsScreen() {
               />
             ) : null}
 
-            <View style={styles.priceBlock}>
-              <View style={styles.priceLeft}>
-                <Text style={[styles.priceMain, IOSType.tabular, { color: palette.text }]}>
-                  {formatCurrency(booking.totalPrice)}
-                </Text>
-                <Text style={[IOSType.footnote, IOSType.tabular, { color: palette.textMuted }]}>
-                  {booking.participantsCount} fő • ~{formatCurrency(perPerson)}/fő
-                </Text>
-              </View>
-              <View
-                style={[
-                  styles.cashPill,
-                  { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
-                ]}>
-                <Ionicons name="cash-outline" size={14} color={palette.primaryText} />
-                <Text style={[styles.cashPillText, { color: palette.primaryText }]}>
-                  Fizetés a helyszínen
-                </Text>
-              </View>
-            </View>
-
-            {/* US-06: Live Participants Panel */}
+            {/* Collapsible Participants Panel (collapsed by default) */}
             <ParticipantsLivePanel
               bookingId={booking.id}
               plannedCount={booking.participantsCount}
@@ -396,110 +360,85 @@ export default function BookingsScreen() {
               onManualCheckInParticipant={(p) => handleManualCheckIn(booking, p)}
             />
 
-            {/* US-05 Player GPS Check-in & US-03 Invite Link Actions */}
+            {/* Player Actions */}
             {mode === 'player' && booking.status === 'active' ? (
-              <View style={styles.playerActionsGrid}>
-                {!alreadyCheckedIn ? (
-                  checkInWindow.kind === 'open' ? (
-                    <IOSButton
-                      label="Megérkeztem (GPS check-in)"
-                      icon="navigate"
-                      variant="accent"
-                      fullWidth
-                      onPress={() => setGpsTarget(booking)}
-                    />
-                  ) : checkInWindow.kind === 'too_early' ? (
-                    <View
-                      style={[
-                        styles.windowHint,
-                        { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
-                      ]}>
-                      <Ionicons name="locate-outline" size={15} color={palette.textMuted} />
-                      <Text style={[IOSType.footnote, { color: palette.textMuted, flex: 1 }]}>
-                        A „Megérkeztem” gomb kezdés előtt 15 perccel aktiválódik.
-                      </Text>
-                    </View>
-                  ) : null
+              <View style={styles.playerActions}>
+                {!alreadyCheckedIn && checkInWindow.kind === 'open' ? (
+                  <IOSButton
+                    label="Megérkeztem"
+                    icon="navigate"
+                    variant="accent"
+                    compact
+                    fullWidth
+                    onPress={() => setGpsTarget(booking)}
+                  />
                 ) : null}
 
-                {booking.inviteToken ? (
-                  <View
-                    style={[
-                      styles.inviteBox,
-                      {
-                        backgroundColor: palette.glassBgSubtle,
-                        borderColor:
-                          copiedBookingId === booking.id ? palette.freeBorder : palette.glassStroke,
-                      },
-                    ]}>
-                    <View style={styles.inviteHeaderRow}>
-                      <View style={styles.inviteLabelRow}>
-                        <Ionicons name="link-outline" size={14} color={palette.primaryText} />
-                        <Text style={[IOSType.caption, { color: palette.textSecondary, fontWeight: '700' }]}>
-                          Meghívó link (fiók nélkül is működik)
-                        </Text>
-                      </View>
-                      {copiedBookingId === booking.id ? (
-                        <View style={[styles.copiedInlinePill, { backgroundColor: palette.freeBg }]}>
-                          <Ionicons name="checkmark-circle" size={12} color={palette.freeText} />
-                          <Text style={[styles.copiedInlineText, { color: palette.freeText }]}>
-                            Vágólapra másolva!
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
+                {booking.inviteToken || (canCancelBeforeStart && isOwnBooking) ? (
+                  <View style={styles.actionRow}>
+                    {booking.inviteToken ? (
+                      <>
+                        <IOSButton
+                          label={copiedBookingId === booking.id ? 'Link másolva' : 'Meghívó'}
+                          icon={
+                            copiedBookingId === booking.id ? 'checkmark-outline' : 'share-outline'
+                          }
+                          variant={copiedBookingId === booking.id ? 'tinted' : 'secondary'}
+                          compact
+                          style={styles.flexBtn}
+                          onPress={() => handleShareInvite(booking)}
+                        />
+                        <Pressable
+                          onPress={() => {
+                            if (!booking.inviteToken) return;
+                            router.push({
+                              pathname: '/invite/[token]',
+                              params: { token: booking.inviteToken },
+                            });
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel="Meghívó oldal megnyitása"
+                          style={({ pressed }) => [
+                            styles.squareIconBtn,
+                            {
+                              backgroundColor: palette.glassBgSubtle,
+                              borderColor: palette.glassStroke,
+                              opacity: pressed ? 0.7 : 1,
+                            },
+                          ]}>
+                          <Ionicons name="open-outline" size={16} color={palette.text} />
+                        </Pressable>
+                      </>
+                    ) : null}
 
-                    <Text
-                      style={[styles.inviteUrlText, IOSType.tabular, { color: palette.textMuted }]}
-                      numberOfLines={1}
-                      ellipsizeMode="middle">
-                      {buildInviteShareUrl(booking.inviteToken)}
-                    </Text>
-
-                    <View style={styles.inviteBtnRow}>
+                    {canCancelBeforeStart && isOwnBooking ? (
                       <IOSButton
-                        label={copiedBookingId === booking.id ? 'Másolva ✓' : 'Link másolása'}
-                        icon={copiedBookingId === booking.id ? 'checkmark-outline' : 'copy-outline'}
-                        variant={copiedBookingId === booking.id ? 'primary' : 'secondary'}
+                        label={free ? 'Lemondás' : `Lemondás (−${lateCancelPenalty} pt)`}
                         compact
-                        style={{ flex: 1 }}
-                        onPress={() => handleShareInvite(booking)}
+                        variant={free ? 'secondary' : 'destructive'}
+                        style={booking.inviteToken ? undefined : styles.flexBtn}
+                        onPress={() => requestCancel(booking)}
                       />
-                      <IOSButton
-                        label="Megnyitás"
-                        icon="open-outline"
-                        variant="secondary"
-                        compact
-                        style={{ flex: 1 }}
-                        onPress={() => {
-                          if (!booking.inviteToken) return;
-                          router.push({
-                            pathname: '/invite/[token]',
-                            params: { token: booking.inviteToken },
-                          });
-                        }}
-                      />
-                    </View>
+                    ) : null}
                   </View>
                 ) : null}
               </View>
             ) : null}
 
-            {/* US-09 & US-10 Receptionist Actions */}
+            {/* Receptionist Actions */}
             {mode === 'reception' && booking.status === 'active' ? (
               <View style={styles.recActionsBox}>
-                <View style={styles.inviteBtnRow}>
+                <View style={styles.actionRow}>
                   <IOSButton
-                    label="Kézi check-in (GPS nélkül)"
+                    label="Check-in"
                     icon="checkmark-done-outline"
                     variant="primary"
                     compact
-                    style={{ flex: 1 }}
+                    style={styles.flexBtn}
                     onPress={() => handleManualCheckIn(booking)}
                   />
                   <IOSButton
-                    label={walkInBookingId === booking.id ? 'Mégse' : '+ Helyszíni vendég'}
-                    icon="person-add-outline"
+                    label={walkInBookingId === booking.id ? 'Mégse' : '+ Vendég'}
                     variant="secondary"
                     compact
                     onPress={() => {
@@ -507,6 +446,14 @@ export default function BookingsScreen() {
                       setWalkInName('');
                     }}
                   />
+                  {canCancelBeforeStart ? (
+                    <IOSButton
+                      label="Lemondás"
+                      variant="destructive"
+                      compact
+                      onPress={() => requestCancel(booking)}
+                    />
+                  ) : null}
                 </View>
 
                 {walkInBookingId === booking.id ? (
@@ -520,8 +467,8 @@ export default function BookingsScreen() {
                         styles.walkInInput,
                         {
                           color: palette.text,
-                          backgroundColor: palette.glassBgSubtle,
-                          borderColor: palette.glassStroke,
+                          backgroundColor: palette.surfaceSubtle,
+                          borderColor: palette.separator,
                         },
                       ]}
                     />
@@ -539,58 +486,20 @@ export default function BookingsScreen() {
                     />
                   </View>
                 ) : null}
-                {canCancelBeforeStart ? (
-                  <IOSButton
-                    label="Lemondás"
-                    icon="close-circle-outline"
-                    variant="destructive"
-                    compact
-                    fullWidth
-                    onPress={() => requestCancel(booking)}
-                  />
-                ) : null}
               </View>
             ) : null}
 
             {mode === 'reception' && canRevertNoShow(booking) ? (
               <IOSButton
-                label="Aznapi no-show visszavonása indoklással"
+                label="No-show visszavonása"
                 icon="arrow-undo-outline"
                 variant="secondary"
+                compact
                 fullWidth
                 onPress={() => setRevertTarget(booking)}
               />
             ) : null}
           </View>
-
-          {mode === 'player' && canCancelBeforeStart && isOwnBooking ? (
-            <>
-              <IOSSeparator inset={Space.lg} />
-              <View style={[styles.cardActions, isCompact && styles.cardActionsCompact]}>
-                <View style={styles.cancelHintRow}>
-                  <Ionicons
-                    name={free ? 'checkmark-circle-outline' : 'warning-outline'}
-                    size={15}
-                    color={free ? palette.freeText : palette.closedText}
-                  />
-                  <Text
-                    style={[
-                      styles.cancelHint,
-                      { color: free ? palette.freeText : palette.closedText },
-                    ]}>
-                    {free ? 'Díjmentes lemondás' : `Késői lemondás (−${lateCancelPenalty} pt)`}
-                  </Text>
-                </View>
-                <IOSButton
-                  label="Lemondás"
-                  compact
-                  fullWidth={isCompact}
-                  variant={free ? 'secondary' : 'destructive'}
-                  onPress={() => requestCancel(booking)}
-                />
-              </View>
-            </>
-          ) : null}
         </IOSGroupedCard>
       </FadeSlideIn>
     );
@@ -608,26 +517,24 @@ export default function BookingsScreen() {
           { paddingHorizontal: isCompact ? 12 : Space.lg },
         ]}>
         <View style={styles.container}>
-          <View style={styles.headerRow}>
-            <View style={styles.headerTitleLine}>
-              <Text style={[IOSType.largeTitle, { color: palette.text }]}>
-                {showReceptionView ? 'Napi nézet' : 'Foglalásaim'}
-              </Text>
-              <IOSButton
-                label="Frissítés"
-                icon="refresh-outline"
-                variant="secondary"
-                compact
-                onPress={async () => {
-                  const res = await runAttendanceJobs();
-                  if (res.ok && res.data) {
-                    setFeedback(
-                      `Jelenlét frissítve (no-show: ${res.data.noShowCount}, lezárt: ${res.data.completedCount}).`
-                    );
-                  }
-                }}
-              />
-            </View>
+          <View style={styles.headerTitleLine}>
+            <Text style={[IOSType.largeTitle, { color: palette.text }]}>
+              {showReceptionView ? 'Napi nézet' : 'Foglalásaim'}
+            </Text>
+            <IOSButton
+              label="Frissítés"
+              icon="refresh-outline"
+              variant="secondary"
+              compact
+              onPress={async () => {
+                const res = await runAttendanceJobs();
+                if (res.ok && res.data) {
+                  setFeedback(
+                    `Jelenlét frissítve (no-show: ${res.data.noShowCount}, lezárt: ${res.data.completedCount}).`
+                  );
+                }
+              }}
+            />
           </View>
 
           {showReceptionView ? (
@@ -643,35 +550,41 @@ export default function BookingsScreen() {
                   }}
                 />
               ) : (
-                <IOSButton label="Telefonos foglalás" icon="call-outline" onPress={() => setPhoneOpen(true)} />
+                <IOSButton
+                  label="Telefonos foglalás"
+                  icon="call-outline"
+                  compact
+                  onPress={() => setPhoneOpen(true)}
+                />
               )}
+
               {/* Receptionist KPIs */}
               <View style={styles.kpiRow}>
                 <View style={[styles.kpiTile, getGlassStyle(isDark, 'regular')]}>
                   <Text style={[IOSType.caption, { color: palette.textMuted }]} numberOfLines={1}>
-                    Élő pályák most
+                    Élő most
                   </Text>
                   <Text style={[styles.kpiValue, IOSType.tabular, { color: palette.primaryText }]}>
-                    {liveBookings.length} db
+                    {liveBookings.length}
                   </Text>
                 </View>
                 <View style={[styles.kpiTile, getGlassStyle(isDark, 'regular')]}>
                   <Text style={[IOSType.caption, { color: palette.textMuted }]} numberOfLines={1}>
-                    Napi foglalások ({selectedRecDate.slice(5)})
+                    Napi ({selectedRecDate.slice(5)})
                   </Text>
                   <Text style={[styles.kpiValue, IOSType.tabular, { color: palette.text }]}>
-                    {receptionistDayBookings.length} db
+                    {receptionistDayBookings.length}
                   </Text>
                 </View>
               </View>
 
               {/* US-07: Live Presence Section */}
               <View style={styles.sectionBlock}>
-                <IOSSectionHeader title="Élő jelenlét (folyamatban)" />
+                <IOSSectionHeader title="Élő jelenlét" />
                 {liveBookings.length === 0 ? (
                   <IOSGroupedCard style={styles.emptySmall}>
                     <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
-                      Jelenleg nincs folyamatban lévő vagy 15 perces check-in ablakban lévő foglalás.
+                      Jelenleg nincs folyamatban lévő foglalás.
                     </Text>
                   </IOSGroupedCard>
                 ) : (
@@ -684,7 +597,10 @@ export default function BookingsScreen() {
               {/* US-07: Chronological Daily Schedule */}
               <View style={styles.sectionBlock}>
                 <IOSSectionHeader title="Napi időrend" />
-                <ScrollView horizontal contentContainerStyle={styles.datePillsRow}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.datePillsRow}>
                   {recDates.map((d) => {
                     const active = d.dateKey === selectedRecDate;
                     return (
@@ -695,7 +611,7 @@ export default function BookingsScreen() {
                           styles.datePill,
                           {
                             backgroundColor: active ? palette.primary : palette.glassBgSubtle,
-                            borderColor: active ? palette.primary : palette.glassStroke,
+                            borderColor: active ? palette.primary : palette.separator,
                           },
                         ]}>
                         <Text
@@ -713,7 +629,7 @@ export default function BookingsScreen() {
                 {receptionistDayBookings.length === 0 ? (
                   <IOSGroupedCard style={styles.emptySmall}>
                     <Text style={[IOSType.subhead, { color: palette.textMuted }]}>
-                      Ezen a napon nincs rögzített foglalás.
+                      Ezen a napon nincs foglalás.
                     </Text>
                   </IOSGroupedCard>
                 ) : (
@@ -725,26 +641,26 @@ export default function BookingsScreen() {
             </>
           ) : (
             <>
-              {/* Player & Manager KPI Strip */}
+              {/* Player KPI Strip */}
               <View style={styles.kpiRow}>
                 <View style={[styles.kpiTile, getGlassStyle(isDark, 'regular')]}>
                   <Text style={[IOSType.caption, { color: palette.textMuted }]} numberOfLines={1}>
-                    Aktív foglalások
+                    Aktív
                   </Text>
                   <Text style={[styles.kpiValue, IOSType.tabular, { color: palette.primaryText }]}>
-                    {activePlayerBookings.length} db
+                    {activePlayerBookings.length}
                   </Text>
                 </View>
                 <View style={[styles.kpiTile, getGlassStyle(isDark, 'regular')]}>
                   <Text style={[IOSType.caption, { color: palette.textMuted }]} numberOfLines={1}>
-                    Következő alkalom
+                    Következő
                   </Text>
                   <Text
                     style={[styles.kpiValueSmall, IOSType.tabular, { color: palette.text }]}
                     numberOfLines={1}>
                     {nextBooking
-                      ? `${nextBooking.date.slice(5)} • ${String(nextBooking.hour).padStart(2, '0')}:00`
-                      : 'Nincs közelgő'}
+                      ? `${nextBooking.date.slice(5)} · ${String(nextBooking.hour).padStart(2, '0')}:00`
+                      : '–'}
                   </Text>
                 </View>
               </View>
@@ -761,7 +677,7 @@ export default function BookingsScreen() {
               {visibleList.length === 0 ? (
                 <IOSGroupedCard style={styles.emptyCard}>
                   <View style={[styles.emptyIconCircle, { backgroundColor: palette.primarySoft }]}>
-                    <Ionicons name="calendar-clear-outline" size={28} color={palette.primaryText} />
+                    <Ionicons name="calendar-clear-outline" size={26} color={palette.primaryText} />
                   </View>
                   <Text style={[IOSType.headline, { color: palette.text }]}>
                     {segment === 'history'
@@ -806,7 +722,8 @@ export default function BookingsScreen() {
           const res = await revertNoShow(bookingId, reason);
           if (res.ok && res.data) {
             setFeedback(
-              revertTarget?.guestPhone ? 'A vendég távolmaradását visszavontuk.'
+              revertTarget?.guestPhone
+                ? 'A vendég távolmaradását visszavontuk.'
                 : `No-show visszavonva (+${res.data.restoredPoints} pont visszaírva).`
             );
           }
@@ -825,7 +742,7 @@ export default function BookingsScreen() {
               },
               getWebBlurStyle(18),
             ]}>
-            <Ionicons name="checkmark-circle" size={20} color={palette.accent} />
+            <Ionicons name="checkmark-circle" size={18} color={palette.accent} />
             <Text style={styles.toastText} numberOfLines={2}>
               {feedback}
             </Text>
@@ -849,16 +766,13 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingVertical: Space.lg,
-    paddingBottom: Space.xxl,
+    paddingBottom: 120,
   },
   container: {
     maxWidth: 920,
     width: '100%',
     alignSelf: 'center',
     gap: Space.md,
-  },
-  headerRow: {
-    gap: 4,
   },
   headerTitleLine: {
     flexDirection: 'row',
@@ -873,7 +787,7 @@ const styles = StyleSheet.create({
   kpiTile: {
     flex: 1,
     paddingHorizontal: Space.md,
-    paddingVertical: 11,
+    paddingVertical: 10,
     borderRadius: Radius.md,
     gap: 2,
   },
@@ -883,220 +797,108 @@ const styles = StyleSheet.create({
   },
   kpiValueSmall: {
     fontSize: 16,
-    fontWeight: '800',
-    marginTop: 3,
+    fontWeight: '700',
+    marginTop: 4,
   },
   sectionBlock: {
     gap: Space.sm,
   },
   datePillsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
+    paddingVertical: 2,
   },
   datePill: {
+    minHeight: 34,
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    justifyContent: 'center',
     borderRadius: Radius.full,
     borderWidth: 1,
   },
   datePillText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   list: {
-    gap: Space.md,
+    gap: Space.sm + 2,
   },
   card: {
     overflow: 'hidden',
   },
-  ticketPhotoBanner: {
-    height: 92,
-    padding: Space.md,
-    justifyContent: 'space-between',
-    overflow: 'hidden',
-  },
-  bannerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Space.sm,
-  },
-  sportPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
-  sportPillText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.full,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  ticketCourtTitle: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
   cardDetails: {
-    paddingHorizontal: Space.md,
-    paddingVertical: 13,
-    gap: Space.sm,
+    padding: Space.md,
+    gap: 10,
   },
-  topMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  dateTimeBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    alignSelf: 'flex-start',
-  },
-  dateTimeText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  checkedInPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.full,
-  },
-  checkedInPillText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  priceBlock: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: Space.sm,
-  },
-  priceLeft: {
-    gap: 2,
-  },
-  priceMain: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  cashPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
-  cashPillText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  playerActionsGrid: {
-    gap: 8,
-  },
-  windowHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-  },
-  inviteBtnRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  inviteBox: {
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    padding: Space.sm,
-    gap: 6,
-  },
-  inviteHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  inviteLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  copiedInlinePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: Radius.full,
-  },
-  copiedInlineText: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  inviteUrlText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  toastAnchor: {
-    position: 'absolute',
-    left: Space.md,
-    right: Space.md,
-    top: Space.sm,
-    alignItems: 'center',
-    zIndex: 50,
-  },
-  toastCard: {
-    width: '100%',
-    maxWidth: 520,
+  cardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: Space.md,
-    paddingVertical: 12,
-    borderRadius: Radius.lg,
-    borderWidth: 1.5,
   },
-  toastText: {
+  sportIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  cardTitleWrap: {
     flex: 1,
-    flexShrink: 1,
-    color: '#FFFFFF',
-    fontSize: 13,
+    minWidth: 0,
+    gap: 1,
+  },
+  statusBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    flexShrink: 0,
+  },
+  statusText: {
+    fontSize: 11,
     fontWeight: '700',
+  },
+  metaStack: {
+    gap: 3,
+  },
+  metaInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Space.sm,
+  },
+  metaFlex: {
+    flex: 1,
+    minWidth: 0,
+  },
+  inlineChecked: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexShrink: 0,
+  },
+  inlineCheckedText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  playerActions: {
+    gap: 8,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  flexBtn: {
+    flex: 1,
+  },
+  squareIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   recActionsBox: {
     gap: 8,
@@ -1114,43 +916,45 @@ const styles = StyleSheet.create({
     minHeight: 38,
     fontSize: 14,
   },
-  cardActions: {
+  toastAnchor: {
+    position: 'absolute',
+    left: Space.md,
+    right: Space.md,
+    top: Space.sm,
+    alignItems: 'center',
+    zIndex: 50,
+  },
+  toastCard: {
+    width: '100%',
+    maxWidth: 520,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
     paddingHorizontal: Space.md,
     paddingVertical: 11,
-    gap: Space.sm,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
   },
-  cardActionsCompact: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    gap: 10,
-  },
-  cancelHintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  toastText: {
     flex: 1,
-  },
-  cancelHint: {
-    fontSize: 12,
+    flexShrink: 1,
+    color: '#FFFFFF',
+    fontSize: 13,
     fontWeight: '600',
-    flex: 1,
   },
   emptyCard: {
-    padding: Space.xxl,
+    padding: Space.xl,
     alignItems: 'center',
     gap: Space.sm,
   },
   emptySmall: {
-    padding: Space.lg,
+    padding: Space.md,
     alignItems: 'center',
   },
   emptyIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Space.xs,

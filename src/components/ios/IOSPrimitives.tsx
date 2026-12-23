@@ -31,20 +31,11 @@ export function IOSSectionHeader({
 
   return (
     <View style={styles.sectionHeaderRow}>
-      <View style={styles.sectionTitleGroup}>
-        <View style={[styles.sectionPillBar, { backgroundColor: palette.primary }]} />
-        <Text style={[IOSType.sectionHeader, { color: palette.textMuted }]}>{title}</Text>
-      </View>
+      <Text style={[styles.sectionHeaderLabel, { color: palette.textMuted }]}>{title}</Text>
       {rightLabel ? (
-        <View
-          style={[
-            styles.rightPill,
-            { backgroundColor: palette.glassBgSubtle, borderColor: palette.glassStroke },
-          ]}>
-          <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textSecondary }]}>
-            {rightLabel}
-          </Text>
-        </View>
+        <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textMuted }]}>
+          {rightLabel}
+        </Text>
       ) : null}
       {action ? (
         <Pressable
@@ -70,7 +61,7 @@ export function IOSGroupedCard({
   style?: StyleProp<ViewStyle>;
   elevated?: boolean;
 }) {
-  const { palette, isDark } = useAppPalette();
+  const { isDark } = useAppPalette();
 
   return (
     <View
@@ -79,10 +70,6 @@ export function IOSGroupedCard({
         getGlassStyle(isDark, elevated ? 'strong' : 'regular'),
         style,
       ]}>
-      <View
-        pointerEvents="none"
-        style={[styles.topSpecular, { backgroundColor: palette.glassHighlight }]}
-      />
       {children}
     </View>
   );
@@ -152,8 +139,7 @@ export function IOSBanner({
         },
       ]}
       accessibilityRole="alert">
-      <View style={[styles.bannerAccentBar, { backgroundColor: toneStyle.bar }]} />
-      <Ionicons name={icon ?? toneStyle.defaultIcon} size={19} color={toneStyle.fg} />
+      <Ionicons name={icon ?? toneStyle.defaultIcon} size={18} color={toneStyle.fg} />
       <Text style={[styles.bannerText, { color: toneStyle.fg }]}>{text}</Text>
     </View>
   );
@@ -415,21 +401,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.xs,
     marginBottom: 8,
   },
-  sectionTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  sectionPillBar: {
-    width: 6,
-    height: 14,
-    borderRadius: 3,
-  },
-  rightPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: Radius.full,
-    borderWidth: 1,
+  sectionHeaderLabel: {
+    fontFamily: 'AlbertSans_700Bold',
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
   },
   sectionActionText: {
     fontSize: 13,
@@ -439,15 +417,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     overflow: 'hidden',
   },
-  topSpecular: {
-    position: 'absolute',
-    top: 0,
-    left: 16,
-    right: 16,
-    height: StyleSheet.hairlineWidth,
-    opacity: 0.75,
-    zIndex: 1,
-  },
   separator: {
     height: StyleSheet.hairlineWidth,
   },
@@ -456,15 +425,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.sm,
     paddingHorizontal: Space.md,
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderRadius: Radius.md,
     borderWidth: 1,
     overflow: 'hidden',
-  },
-  bannerAccentBar: {
-    width: 3,
-    alignSelf: 'stretch',
-    borderRadius: 2,
   },
   bannerText: {
     flex: 1,

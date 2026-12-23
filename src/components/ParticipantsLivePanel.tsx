@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IOSButton } from '@/components/ios/IOSPrimitives';
 import { IOSType, Radius, Space } from '@/constants/designSystem';
@@ -14,6 +14,7 @@ interface ParticipantsLivePanelProps {
   participants: BookingParticipant[];
   isBookingActive: boolean;
   receptionistMode?: boolean;
+  defaultExpanded?: boolean;
   onManualCheckInParticipant?: (participant: BookingParticipant) => void;
 }
 
@@ -30,9 +31,12 @@ export function ParticipantsLivePanel({
   participants,
   isBookingActive,
   receptionistMode = false,
+  defaultExpanded = false,
   onManualCheckInParticipant,
 }: ParticipantsLivePanelProps) {
   const { palette } = useAppPalette();
+  const [expanded, setExpanded] = useState(defaultExpanded);
+
   const summary = summarizeBookingParticipants(bookingId, participants, plannedCount);
   const allRows = [
     ...summary.checkedIn,
@@ -40,180 +44,174 @@ export function ParticipantsLivePanel({
     ...summary.declined,
   ];
 
+  const summaryParts = [
+    `${summary.checkedInCount} érkezett`,
+    `${summary.goingCount}/${plannedCount} jön`,
+  ];
+  if (summary.notGoingCount > 0) {
+    summaryParts.push(`${summary.notGoingCount} nem jön`);
+  }
+
   return (
     <View
       style={[
         styles.wrap,
         {
-          backgroundColor: palette.glassBgSubtle,
-          borderColor: palette.glassStroke,
+          backgroundColor: palette.surfaceSubtle,
+          borderColor: palette.separator,
         },
       ]}>
-      <View style={styles.topHeader}>
-        <View style={styles.titleRow}>
-          <Ionicons name="people-outline" size={15} color={palette.primaryText} />
+      <Pressable
+        onPress={() => setExpanded((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`Résztvevők: ${summaryParts.join(', ')}`}
+        style={({ pressed }) => [styles.headerRow, { opacity: pressed ? 0.7 : 1 }]}>
+        <View style={styles.headerLeft}>
+          <Ionicons name="people-outline" size={16} color={palette.textMuted} />
           <Text style={[IOSType.footnote, { color: palette.text, fontWeight: '700' }]}>
-            Résztvevők és élő jelenlét
+            Résztvevők
+          </Text>
+          <Text
+            style={[IOSType.caption, IOSType.tabular, styles.summaryText, { color: palette.textMuted }]}
+            numberOfLines={1}>
+            {summaryParts.join(' · ')}
           </Text>
         </View>
-        <View style={[styles.liveBadge, { backgroundColor: palette.primarySoft }]}>
-          <View style={[styles.liveDot, { backgroundColor: palette.freeDot }]} />
-          <Text style={[styles.liveText, { color: palette.primaryText }]}>Élő</Text>
-        </View>
-      </View>
+        <Ionicons
+          name={expanded ? 'chevron-up' : 'chevron-down'}
+          size={16}
+          color={palette.textMuted}
+        />
+      </Pressable>
 
-      <View style={styles.countersRow}>
-        <View style={[styles.counterPill, { backgroundColor: palette.freeBg }]}>
-          <Text style={[styles.counterText, IOSType.tabular, { color: palette.freeText }]}>
-            Megérkezett: {summary.checkedInCount}
-          </Text>
-        </View>
-        <View style={[styles.counterPill, { backgroundColor: palette.ownBg }]}>
-          <Text style={[styles.counterText, IOSType.tabular, { color: palette.ownText }]}>
-            Visszaigazolt: {summary.goingCount}/{plannedCount}
-          </Text>
-        </View>
-        {summary.notGoingCount > 0 ? (
-          <View style={[styles.counterPill, { backgroundColor: palette.bookedBg }]}>
-            <Text style={[styles.counterText, IOSType.tabular, { color: palette.bookedText }]}>
-              Nem jön: {summary.notGoingCount}
+      {expanded ? (
+        <View style={[styles.body, { borderTopColor: palette.separator }]}>
+          {allRows.length === 0 ? (
+            <Text style={[IOSType.caption, styles.emptyText, { color: palette.textMuted }]}>
+              Még nincs rögzített visszajelzés.
             </Text>
-          </View>
-        ) : null}
-      </View>
+          ) : (
+            allRows.map((p, idx) => {
+              const arrived = Boolean(p.checkedInAt);
+              const declined = !arrived && p.rsvpStatus === 'not_going';
 
-      {allRows.length === 0 ? (
-        <Text style={[IOSType.caption, { color: palette.textMuted }]}>
-          Még nincs rögzített résztvevői visszajelzés.
-        </Text>
-      ) : (
-        <View style={styles.rows}>
-          {allRows.map((p) => {
-            const arrived = Boolean(p.checkedInAt);
-            const declined = !arrived && p.rsvpStatus === 'not_going';
+              let dotColor: string = palette.ownDot;
+              let statusText = 'Jön';
+              let statusColor: string = palette.textMuted;
 
-            let badgeLabel = 'Visszaigazolt, még nincs ott';
-            let badgeBg: string = palette.ownBg;
-            let badgeColor: string = palette.ownText;
-            let iconName: keyof typeof Ionicons.glyphMap = 'time-outline';
+              if (arrived) {
+                const method = p.checkInMethod === 'manual' ? 'Kézi' : 'GPS';
+                const timeStr = formatTimeHHMM(p.checkedInAt);
+                dotColor = palette.freeDot;
+                statusText = timeStr ? `${timeStr} · ${method}` : method;
+                statusColor = palette.freeText;
+              } else if (declined) {
+                dotColor = palette.bookedDot;
+                statusText = 'Nem jön';
+                statusColor = palette.textMuted;
+              }
 
-            if (arrived) {
-              const method = p.checkInMethod === 'manual' ? 'Kézi' : 'GPS';
-              badgeLabel = `Megérkezett • ${formatTimeHHMM(p.checkedInAt)} (${method})`;
-              badgeBg = palette.freeBg;
-              badgeColor = palette.freeText;
-              iconName = 'checkmark-circle';
-            } else if (declined) {
-              badgeLabel = 'Nem jön';
-              badgeBg = palette.bookedBg;
-              badgeColor = palette.bookedText;
-              iconName = 'close-circle-outline';
-            }
-
-            return (
-              <View key={p.id} style={styles.participantRow}>
-                <View style={styles.nameWrap}>
-                  <Text style={[IOSType.footnote, { color: palette.text, fontWeight: '600' }]}>
-                    {p.displayName}
-                    {p.isOrganizer ? ' (szervező)' : ''}
-                  </Text>
-                  <View style={[styles.statusChip, { backgroundColor: badgeBg }]}>
-                    <Ionicons name={iconName} size={12} color={badgeColor} />
-                    <Text style={[styles.statusChipText, IOSType.tabular, { color: badgeColor }]}>
-                      {badgeLabel}
+              return (
+                <View
+                  key={p.id}
+                  style={[
+                    styles.participantRow,
+                    idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.separator },
+                  ]}>
+                  <View style={styles.nameGroup}>
+                    <View style={[styles.dot, { backgroundColor: dotColor }]} />
+                    <Text
+                      style={[IOSType.footnote, styles.nameText, { color: palette.text }]}
+                      numberOfLines={1}>
+                      {p.displayName}
+                      {p.isOrganizer ? ' (szervező)' : ''}
                     </Text>
                   </View>
-                </View>
 
-                {receptionistMode && isBookingActive && !arrived && onManualCheckInParticipant ? (
-                  <IOSButton
-                    label="Check-in"
-                    compact
-                    variant="secondary"
-                    onPress={() => onManualCheckInParticipant(p)}
-                  />
-                ) : null}
-              </View>
-            );
-          })}
+                  <View style={styles.rightGroup}>
+                    <Text style={[IOSType.caption, IOSType.tabular, { color: statusColor }]}>
+                      {statusText}
+                    </Text>
+                    {receptionistMode && isBookingActive && !arrived && onManualCheckInParticipant ? (
+                      <IOSButton
+                        label="Check-in"
+                        compact
+                        variant="secondary"
+                        onPress={() => onManualCheckInParticipant(p)}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })
+          )}
         </View>
-      )}
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
-    borderRadius: Radius.md,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    padding: Space.sm,
-    gap: 8,
+    overflow: 'hidden',
   },
-  topHeader: {
+  headerRow: {
+    minHeight: 40,
+    paddingHorizontal: Space.sm + 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Space.sm,
   },
-  titleRow: {
+  headerLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    minWidth: 0,
   },
-  liveBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: Radius.full,
+  summaryText: {
+    flexShrink: 1,
   },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+  body: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Space.sm + 2,
   },
-  liveText: {
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  countersRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  counterPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.full,
-  },
-  counterText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  rows: {
-    gap: 6,
+  emptyText: {
+    paddingVertical: Space.sm,
   },
   participantRow: {
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: Space.sm,
+    paddingVertical: 6,
   },
-  nameWrap: {
+  nameGroup: {
     flex: 1,
-    gap: 3,
-  },
-  statusChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: Radius.full,
+    gap: 8,
+    minWidth: 0,
   },
-  statusChipText: {
-    fontSize: 11,
-    fontWeight: '600',
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    flexShrink: 0,
+  },
+  nameText: {
+    flexShrink: 1,
+    fontWeight: '500',
+  },
+  rightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
   },
 });

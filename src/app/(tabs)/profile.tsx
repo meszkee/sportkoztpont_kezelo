@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -12,7 +11,6 @@ import {
   View,
 } from 'react-native';
 
-import { FadeSlideIn } from '@/components/glass/GlassPrimitives';
 import { NightBackground } from '@/components/night/NightBackground';
 import { PointsMatrix } from '@/components/night/PointsMatrix';
 import {
@@ -25,14 +23,11 @@ import {
 } from '@/components/ios/IOSPrimitives';
 import {
   Fonts,
-  getHeroScrimStyle,
-  getWebBlurStyle,
   IOSType,
   Radius,
   ROLE_LABELS,
   Space,
 } from '@/constants/designSystem';
-import { SPORT_IMAGES } from '@/constants/sportMedia';
 import { ThemePreference, useAppPalette, useAppStore } from '@/context/AppStoreContext';
 import { DEMO_ACCOUNTS } from '@/data/seedData';
 import { checkUserBookingLimit } from '@/utils/bookingRules';
@@ -55,6 +50,7 @@ export default function ProfileScreen() {
   } = useAppStore();
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const showDemoSwitcher =
     backendMode === 'local' || __DEV__ || process.env.EXPO_PUBLIC_SHOW_DEMO === 'true';
 
@@ -73,6 +69,10 @@ export default function ProfileScreen() {
     .slice(0, 2)
     .toUpperCase();
 
+  const visibleHistory = showAllHistory
+    ? currentUser.pointHistory
+    : currentUser.pointHistory.slice(0, 5);
+
   return (
     <View style={[styles.screen, { backgroundColor: palette.canvas }]}>
       {isDark ? <NightBackground /> : null}
@@ -84,89 +84,55 @@ export default function ProfileScreen() {
         <View style={styles.container}>
           <Text style={[IOSType.largeTitle, { color: palette.text }]}>Profil</Text>
 
-          {/* Dark Glass Athlete Membership Card */}
-          <FadeSlideIn duration={350}>
-            <View style={[styles.memberCard, { borderColor: palette.heroBorder }]}>
-              <Image
-                source={SPORT_IMAGES.foci}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-              />
-              <View style={[StyleSheet.absoluteFill, getHeroScrimStyle()]} />
-
-              <View style={styles.userRow}>
-                <View
-                  style={[
-                    styles.avatar,
-                    isCompact && styles.avatarCompact,
-                    {
-                      backgroundColor: palette.darkGlassBg,
-                      borderColor: palette.accent,
-                    },
-                  ]}>
-                  <Text style={[styles.avatarText, isCompact && { fontSize: 18 }, { color: palette.accent }]}>
-                    {initials}
-                  </Text>
-                </View>
-                <View style={styles.userInfo}>
-                  <Text style={styles.memberName} numberOfLines={1}>
-                    {currentUser.name}
-                  </Text>
-                  <Text style={styles.memberMeta} numberOfLines={1}>
-                    {currentUser.email}
-                  </Text>
-                  <View style={styles.badgesRow}>
-                    <View
-                      style={[
-                        styles.roleChip,
-                        {
-                          backgroundColor: palette.darkGlassBg,
-                          borderColor: palette.darkGlassBorder,
-                        },
-                      ]}>
-                      <Text style={styles.roleChipText}>{ROLE_LABELS[currentUser.role]}</Text>
-                    </View>
-                  </View>
-                </View>
+          {/* Clean Photo-Free Member Card */}
+          <IOSGroupedCard>
+            <View style={styles.userRow}>
+              <View style={[styles.avatar, { backgroundColor: palette.primarySoft }]}>
+                <Text style={[styles.avatarText, { color: palette.primaryText }]}>{initials}</Text>
               </View>
-
-              {/* Embedded Glass Reliability Meter */}
-              <View
-                style={[
-                  styles.scoreGlassBox,
-                  {
-                    backgroundColor: palette.darkGlassBg,
-                    borderColor: palette.darkGlassBorder,
-                  },
-                  getWebBlurStyle(18),
-                ]}>
-                <View style={styles.scoreHeader}>
-                  <View style={styles.scoreTitleWrap}>
-                    <Text style={styles.scoreLabel}>Megbízhatósági pontszám</Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.scoreBig,
-                      IOSType.tabular,
-                      { fontFamily: Fonts.serif, fontWeight: '400' },
-                      { color: isRestricted ? palette.warning : palette.accent },
-                    ]}>
-                    {currentUser.reliabilityPoints}
-                    <Text style={styles.scoreMax}> / {maxPoints}</Text>
+              <View style={styles.userInfo}>
+                <Text style={[IOSType.title3, { color: palette.text }]} numberOfLines={1}>
+                  {currentUser.name}
+                </Text>
+                <Text style={[IOSType.caption, { color: palette.textMuted }]} numberOfLines={1}>
+                  {currentUser.email}
+                </Text>
+                <View style={[styles.roleChip, { backgroundColor: palette.surfaceSubtle }]}>
+                  <Text style={[styles.roleChipText, { color: palette.textSecondary }]}>
+                    {ROLE_LABELS[currentUser.role]}
                   </Text>
                 </View>
-
-                <PointsMatrix
-                  points={currentUser.reliabilityPoints}
-                  threshold={threshold}
-                  maxPoints={maxPoints}
-                />
-                <Text style={styles.matrixNote}>
-                  Minden pötty egy pont. {threshold} pont alatt egyszerre csak 1 aktív foglalásod lehet.
-                </Text>
               </View>
             </View>
-          </FadeSlideIn>
+
+            <IOSSeparator inset={Space.md} />
+
+            <View style={styles.scoreSection}>
+              <View style={styles.scoreHeader}>
+                <Text style={[IOSType.subhead, { color: palette.textSecondary, fontWeight: '600' }]}>
+                  Megbízhatósági pontszám
+                </Text>
+                <Text
+                  style={[
+                    styles.scoreBig,
+                    IOSType.tabular,
+                    { color: isRestricted ? palette.warning : palette.primaryText },
+                  ]}>
+                  {currentUser.reliabilityPoints}
+                  <Text style={[styles.scoreMax, { color: palette.textMuted }]}> / {maxPoints}</Text>
+                </Text>
+              </View>
+
+              <PointsMatrix
+                points={currentUser.reliabilityPoints}
+                threshold={threshold}
+                maxPoints={maxPoints}
+              />
+              <Text style={[IOSType.caption, { color: palette.textMuted }]}>
+                {threshold} pont alatt egyszerre 1 aktív foglalás
+              </Text>
+            </View>
+          </IOSGroupedCard>
 
           {isRestricted ? (
             <IOSBanner
@@ -190,7 +156,7 @@ export default function ProfileScreen() {
             />
           </View>
 
-          {/* Point History (US-01) */}
+          {/* Point History */}
           <View>
             <IOSSectionHeader title="Pontelőzmények" />
             <IOSGroupedCard>
@@ -201,12 +167,12 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               ) : (
-                currentUser.pointHistory.map((ev, idx) => {
-                  const isPos = ev.delta >= 0;
-                  return (
-                    <React.Fragment key={ev.id}>
-                      {idx > 0 ? <IOSSeparator inset={56} /> : null}
-                      <FadeSlideIn delay={Math.min(idx * 40, 240)} duration={300} distance={10}>
+                <>
+                  {visibleHistory.map((ev, idx) => {
+                    const isPos = ev.delta >= 0;
+                    return (
+                      <React.Fragment key={ev.id}>
+                        {idx > 0 ? <IOSSeparator inset={52} /> : null}
                         <View style={styles.historyRow}>
                           <View
                             style={[
@@ -215,12 +181,12 @@ export default function ProfileScreen() {
                             ]}>
                             <Ionicons
                               name={isPos ? 'arrow-up' : 'arrow-down'}
-                              size={15}
+                              size={14}
                               color={isPos ? palette.freeText : palette.dangerText}
                             />
                           </View>
                           <View style={styles.historyLeft}>
-                            <Text style={[IOSType.callout, { color: palette.text }]}>
+                            <Text style={[IOSType.subhead, { color: palette.text, fontWeight: '500' }]}>
                               {ev.reason}
                             </Text>
                             <Text style={[IOSType.caption, IOSType.tabular, { color: palette.textMuted }]}>
@@ -236,10 +202,26 @@ export default function ProfileScreen() {
                             {isPos ? `+${ev.delta}` : ev.delta} pt
                           </Text>
                         </View>
-                      </FadeSlideIn>
-                    </React.Fragment>
-                  );
-                })
+                      </React.Fragment>
+                    );
+                  })}
+
+                  {currentUser.pointHistory.length > 5 ? (
+                    <>
+                      <IOSSeparator inset={0} />
+                      <Pressable
+                        onPress={() => setShowAllHistory((v) => !v)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.expandRow, { opacity: pressed ? 0.65 : 1 }]}>
+                        <Text style={[IOSType.footnote, { color: palette.primaryText, fontWeight: '600' }]}>
+                          {showAllHistory
+                            ? 'Kevesebb mutatása'
+                            : `Összes (${currentUser.pointHistory.length}) mutatása`}
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+                </>
               )}
             </IOSGroupedCard>
           </View>
@@ -251,107 +233,107 @@ export default function ProfileScreen() {
                 <IOSSectionHeader title="Fiók váltása" />
                 {switchError ? <IOSBanner tone="danger" text={switchError} /> : null}
                 <IOSGroupedCard>
-              {backendMode === 'local'
-                ? state.users
-                    .filter((u) => u.emailVerified)
-                    .map((u, idx) => {
-                      const active = u.id === currentUser.id;
-                      return (
-                        <React.Fragment key={u.id}>
-                          {idx > 0 ? <IOSSeparator inset={Space.md} /> : null}
-                          <Pressable
-                            onPress={() => {
-                              setSwitchError(null);
-                              quickLoginDemo(u.id);
-                            }}
-                            accessibilityRole="button"
-                            style={({ pressed }) => [
-                              styles.switchRow,
-                              active && { backgroundColor: palette.primarySoft },
-                              { opacity: pressed ? 0.65 : 1 },
-                            ]}>
-                            <View style={styles.switchInfo}>
-                              <Text
-                                style={[
-                                  IOSType.callout,
-                                  { color: palette.text, fontWeight: active ? '700' : '500' },
+                  {backendMode === 'local'
+                    ? state.users
+                        .filter((u) => u.emailVerified)
+                        .map((u, idx) => {
+                          const active = u.id === currentUser.id;
+                          return (
+                            <React.Fragment key={u.id}>
+                              {idx > 0 ? <IOSSeparator inset={Space.md} /> : null}
+                              <Pressable
+                                onPress={() => {
+                                  setSwitchError(null);
+                                  quickLoginDemo(u.id);
+                                }}
+                                accessibilityRole="button"
+                                style={({ pressed }) => [
+                                  styles.switchRow,
+                                  active && { backgroundColor: palette.primarySoft },
+                                  { opacity: pressed ? 0.65 : 1 },
                                 ]}>
-                                {u.name}
-                              </Text>
-                              <Text
-                                style={[
-                                  IOSType.footnote,
-                                  IOSType.tabular,
-                                  { color: palette.textMuted },
-                                ]}>
-                                {ROLE_LABELS[u.role]}
-                                {u.role === 'player' ? ` • ${u.reliabilityPoints} pt` : ''}
-                              </Text>
-                            </View>
-                            {active ? (
-                              <Ionicons
-                                name="checkmark-circle"
-                                size={20}
-                                color={palette.primaryText}
-                              />
-                            ) : null}
-                          </Pressable>
-                        </React.Fragment>
-                      );
-                    })
-                : DEMO_ACCOUNTS.map((acc, idx) => {
-                    const active = acc.email.toLowerCase() === currentUser.email.toLowerCase();
-                    return (
-                      <React.Fragment key={acc.id}>
-                        {idx > 0 ? <IOSSeparator inset={Space.md} /> : null}
-                        <Pressable
-                          onPress={async () => {
-                            if (active) return;
-                            setSwitchError(null);
-                            const res = await quickLoginDemo(acc.id);
-                            if (!res.ok && res.error) {
-                              setSwitchError(res.error);
-                            }
-                          }}
-                          accessibilityRole="button"
-                          style={({ pressed }) => [
-                            styles.switchRow,
-                            active && { backgroundColor: palette.primarySoft },
-                            { opacity: pressed ? 0.65 : 1 },
-                          ]}>
-                          <View style={styles.switchInfo}>
-                            <Text
-                              style={[
-                                IOSType.callout,
-                                { color: palette.text, fontWeight: active ? '700' : '500' },
+                                <View style={styles.switchInfo}>
+                                  <Text
+                                    style={[
+                                      IOSType.callout,
+                                      { color: palette.text, fontWeight: active ? '700' : '500' },
+                                    ]}>
+                                    {u.name}
+                                  </Text>
+                                  <Text
+                                    style={[
+                                      IOSType.footnote,
+                                      IOSType.tabular,
+                                      { color: palette.textMuted },
+                                    ]}>
+                                    {ROLE_LABELS[u.role]}
+                                    {u.role === 'player' ? ` · ${u.reliabilityPoints} pt` : ''}
+                                  </Text>
+                                </View>
+                                {active ? (
+                                  <Ionicons
+                                    name="checkmark-circle"
+                                    size={20}
+                                    color={palette.primaryText}
+                                  />
+                                ) : null}
+                              </Pressable>
+                            </React.Fragment>
+                          );
+                        })
+                    : DEMO_ACCOUNTS.map((acc, idx) => {
+                        const active = acc.email.toLowerCase() === currentUser.email.toLowerCase();
+                        return (
+                          <React.Fragment key={acc.id}>
+                            {idx > 0 ? <IOSSeparator inset={Space.md} /> : null}
+                            <Pressable
+                              onPress={async () => {
+                                if (active) return;
+                                setSwitchError(null);
+                                const res = await quickLoginDemo(acc.id);
+                                if (!res.ok && res.error) {
+                                  setSwitchError(res.error);
+                                }
+                              }}
+                              accessibilityRole="button"
+                              style={({ pressed }) => [
+                                styles.switchRow,
+                                active && { backgroundColor: palette.primarySoft },
+                                { opacity: pressed ? 0.65 : 1 },
                               ]}>
-                              {acc.name}
-                            </Text>
-                            <Text
-                              style={[
-                                IOSType.footnote,
-                                IOSType.tabular,
-                                { color: palette.textMuted },
-                              ]}>
-                              {ROLE_LABELS[acc.role]} • {acc.email}
-                            </Text>
-                          </View>
-                          {active ? (
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={20}
-                              color={palette.primaryText}
-                            />
-                          ) : null}
-                        </Pressable>
-                      </React.Fragment>
-                    );
-                  })}
+                              <View style={styles.switchInfo}>
+                                <Text
+                                  style={[
+                                    IOSType.callout,
+                                    { color: palette.text, fontWeight: active ? '700' : '500' },
+                                  ]}>
+                                  {acc.name}
+                                </Text>
+                                <Text
+                                  style={[
+                                    IOSType.footnote,
+                                    IOSType.tabular,
+                                    { color: palette.textMuted },
+                                  ]}>
+                                  {ROLE_LABELS[acc.role]} · {acc.email}
+                                </Text>
+                              </View>
+                              {active ? (
+                                <Ionicons
+                                  name="checkmark-circle"
+                                  size={20}
+                                  color={palette.primaryText}
+                                />
+                              ) : null}
+                            </Pressable>
+                          </React.Fragment>
+                        );
+                      })}
                 </IOSGroupedCard>
               </>
-            ) : (
-              switchError ? <IOSBanner tone="danger" text={switchError} /> : null
-            )}
+            ) : switchError ? (
+              <IOSBanner tone="danger" text={switchError} />
+            ) : null}
 
             <View style={[styles.footerActions, isCompact && styles.footerActionsCompact]}>
               {backendMode === 'supabase' ? (
@@ -423,19 +405,12 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  matrixNote: {
-    marginTop: 10,
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: '#A9B3CF',
-  },
   screen: {
     flex: 1,
   },
   scrollContent: {
     paddingVertical: Space.lg,
-    paddingBottom: Space.xxl,
+    paddingBottom: 120,
   },
   container: {
     maxWidth: 920,
@@ -443,122 +418,58 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: Space.lg,
   },
-  memberCard: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    overflow: 'hidden',
-    padding: Space.md,
-    gap: Space.md,
-  },
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.md,
+    padding: Space.md,
   },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarCompact: {
     width: 52,
     height: 52,
     borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   avatarText: {
-    fontSize: 21,
-    fontWeight: '800',
+    fontSize: 19,
+    fontWeight: '700',
   },
   userInfo: {
     flex: 1,
     minWidth: 0,
     gap: 2,
   },
-  memberName: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.35,
-  },
-  memberMeta: {
-    color: 'rgba(255, 255, 255, 0.80)',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  badgesRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Space.xs,
-    marginTop: 4,
-  },
   roleChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
     borderRadius: Radius.full,
-    borderWidth: 1,
+    marginTop: 2,
   },
   roleChipText: {
-    color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
   },
-  scoreGlassBox: {
-    borderRadius: Radius.lg,
-    borderWidth: 1,
+  scoreSection: {
     padding: Space.md,
     gap: Space.sm,
   },
   scoreHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: Space.sm,
   },
-  scoreTitleWrap: {
-    flex: 1,
-    gap: 2,
-  },
-  scoreLabel: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  scoreSub: {
-    color: 'rgba(255, 255, 255, 0.72)',
-    fontSize: 11,
-    fontWeight: '500',
-  },
   scoreBig: {
+    fontFamily: Fonts.serif,
     fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.7,
+    lineHeight: 30,
   },
   scoreMax: {
-    color: 'rgba(255, 255, 255, 0.65)',
+    fontFamily: Fonts.medium,
     fontSize: 13,
-    fontWeight: '600',
-  },
-  progressTrack: {
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 5,
-  },
-  thresholdMark: {
-    position: 'absolute',
-    left: '50%',
-    top: 0,
-    bottom: 0,
-    width: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
   },
   emptyHistory: {
     padding: Space.lg,
@@ -568,23 +479,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: Space.md,
-    paddingVertical: 12,
-    gap: Space.md,
+    paddingVertical: 11,
+    gap: Space.sm + 2,
   },
   historyIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   historyLeft: {
     flex: 1,
-    gap: 2,
+    minWidth: 0,
+    gap: 1,
   },
   historyDelta: {
     fontSize: 14,
     fontWeight: '700',
+    flexShrink: 0,
+  },
+  expandRow: {
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   accountSection: {
     gap: Space.md,
@@ -594,13 +513,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Space.md,
-    paddingVertical: 12,
-    minHeight: 54,
+    paddingVertical: 11,
+    minHeight: 52,
     gap: Space.md,
   },
   switchInfo: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   footerActions: {
     flexDirection: 'row',

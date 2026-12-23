@@ -401,14 +401,8 @@ export function BookingModal({
                 </View>
               </Animated.View>
 
-              <IOSBanner
-                tone="info"
-                icon="cash-outline"
-                text="Fizetés a helyszínen"
-              />
-
               <Text style={[styles.cancelRule, { color: palette.textMuted }]}>
-                24 órán kívül díjmentes • belül −{lateCancelPenalty} pt
+                Fizetés a helyszínen · 24 órán kívül díjmentes, belül −{lateCancelPenalty} pt
               </Text>
 
               {!limitCheck.allowed && limitCheck.reason ? (
@@ -447,7 +441,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   heroWrap: {
-    height: 146,
+    height: 122,
     justifyContent: 'space-between',
     padding: Space.md,
     overflow: 'hidden',

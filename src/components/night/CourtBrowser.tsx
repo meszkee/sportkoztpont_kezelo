@@ -164,7 +164,7 @@ export function CourtBrowser({
                           {c.name}
                         </Text>
                         <Text style={styles.meta}>
-                          {formatCurrency(c.hourlyRate)}/óra, fizetés a helyszínen
+                          {formatCurrency(c.hourlyRate)}/óra · helyszíni fizetés
                         </Text>
                       </View>
                       <View style={styles.arrow}>
